@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sirr: three home screens</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#2b1d14; --faded:#7a6652; --wine:#7d1631; --paper:#f4ead4; --card:#fbf4e4; --edge:#b49a73; --night:#1b1210; --gold:#d8b25a; --ok:#3f6b35; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0f0b0a; color:#eadfc9; font-family:"Cormorant Garamond", Georgia, serif; padding:28px; }
+  h1 { font-weight:600; margin:0 0 4px; font-size:30px; color:var(--gold); }
+  .lead { color:#bfae92; margin:0 0 26px; font-size:18px; max-width:900px; }
+  .opt { margin:0 0 44px; }
+  .opt h2 { font-size:24px; margin:0 0 4px; color:#f1e4c6; }
+  .opt h2 b { color:var(--gold); margin-right:8px; }
+  .opt p.why { margin:0 0 12px; color:#bfae92; font-size:17px; max-width:900px; }
+  .ar { font-family:"Amiri", serif; direction:rtl; }
+  /* the book */
+  .book { width:880px; background:var(--night); border:2px solid #6b5230; border-radius:4px; padding:12px; box-shadow:0 10px 40px #000a; }
+  .top { display:flex; align-items:center; gap:14px; padding:4px 8px 10px; }
+  .logo { font-size:30px; color:var(--gold); font-weight:600; }
+  .langs { display:flex; gap:6px; }
+  .lang { border:1px solid #6b5230; padding:4px 12px; font-size:17px; color:#cdb88f; border-radius:3px; }
+  .lang.on { background:var(--paper); color:var(--ink); border-color:var(--gold); }
+  .stats { margin-left:auto; text-align:right; font-size:15px; color:#cdb88f; }
+  .bar { width:220px; height:6px; background:#3a2b22; margin-top:4px; }
+  .bar i { display:block; height:100%; width:38%; background:var(--gold); }
+  .tabs { display:flex; gap:4px; padding:0 8px; }
+  .tab { background:#3a2520; color:#d9c6a2; padding:6px 18px; font-size:16px; border-radius:3px 3px 0 0; }
+  .tab.on { background:var(--paper); color:var(--ink); }
+  .page { background:var(--paper); color:var(--ink); padding:18px; min-height:360px; }
+  .card { background:var(--card); border:1px solid var(--edge); padding:14px; }
+  .btn { display:inline-block; background:#e2cfa5; border:1px solid #8c6f46; color:var(--ink); padding:8px 16px; font-size:17px; }
+  .btn.main { background:var(--wine); color:#f6e9cf; border-color:#4a0c1c; }
+  .small { color:var(--faded); font-size:15px; }
+  .row { display:flex; gap:14px; }
+  .meter { height:10px; background:#e5d6b6; border:1px solid var(--edge); margin:6px 0; }
+  .meter i { display:block; height:100%; background:var(--ok); }
+  .list .item { display:flex; justify-content:space-between; border-bottom:1px solid #e1cfaa; padding:8px 2px; font-size:17px; }
+  .chip { font-size:13px; padding:1px 8px; border:1px solid var(--edge); color:var(--faded); }
+  .chip.next { color:var(--wine); border-color:var(--wine); }
+  .chip.done { color:var(--ok); border-color:var(--ok); }
+  /* option C: a small panel over the game */
+  .scene { width:880px; height:470px; position:relative; border:2px solid #333; background:
+      radial-gradient(ellipse at 30% 30%, #4f6b7d 0%, #2c3d48 40%, #1a2329 100%); overflow:hidden; }
+  .scene .hint { position:absolute; left:18px; bottom:14px; color:#cfe0ea; opacity:.6; font-size:15px; }
+  .mini { position:absolute; right:22px; top:60px; width:330px; background:var(--paper); color:var(--ink); border:2px solid #6b5230; box-shadow:0 8px 30px #000a; }
+  .mini .head { background:var(--night); color:var(--gold); display:flex; align-items:center; padding:6px 10px; font-size:18px; gap:8px; }
+  .mini .head .x { margin-left:auto; color:#cdb88f; }
+  .mini .body { padding:12px; text-align:center; }
+</style>
+</head>
+<body>
+<h1>Sirr: three home screens</h1>
+<p class="lead">This is what you'd see when you open Sirr while you're idle in game. Arabic and Spanish are shown as switches in the header. Tell me which one feels right, or what to steal from each.</p>
+
+<!-- ============ A ============ -->
+<div class="opt">
+  <h2><b>A</b>The full book, with Quick round on top</h2>
+  <p class="why">Today's book with a language switch added, and a big "Quick round" panel first. The contracts list sits underneath. It takes up a lot of the screen, but everything is one click away.</p>
+  <div class="book">
+    <div class="top">
+      <span class="logo">Sirr <span class="ar">سِرّ</span></span>
+      <div class="langs"><span class="lang on">Arabic</span><span class="lang">Español</span></div>
+      <div class="stats">Level 4 · Apprentice of letters · streak 3 days<div class="bar"><i></i></div></div>
+    </div>
+    <div class="tabs"><span class="tab on">Home</span><span class="tab">Contracts</span><span class="tab">Review</span><span class="tab">Letters</span><span class="tab">Trace</span><span class="tab">Dictionary</span><span class="tab">Settings</span></div>
+    <div class="page">
+      <div class="row">
+        <div class="card" style="flex:1.3">
+          <div class="small">Quick round</div>
+          <div style="font-size:26px;margin:4px 0 2px">8 cards · about 2 minutes</div>
+          <div class="small">5 due reviews and 3 new phrases from "At the café"</div>
+          <div style="margin-top:14px"><span class="btn main">Go</span>&nbsp; <span class="btn">Speaking drill</span></div>
+        </div>
+        <div class="card" style="flex:1">
+          <div class="small">Ready for the next set?</div>
+          <div class="meter"><i style="width:61%"></i></div>
+          <div style="font-size:17px">Not yet: 61% of your deck is well known (goal 75%), 9 contracts left.</div>
+        </div>
+      </div>
+      <div class="card list" style="margin-top:14px">
+        <div class="item"><span>Contract 11 · At the café</span><span class="chip next">up next</span></div>
+        <div class="item"><span>Contract 10 · Ṣād and ḍād</span><span class="chip done">fulfilled</span></div>
+        <div class="item"><span>Contract 9 · Numbers 1 to 10</span><span class="chip done">fulfilled</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ B ============ -->
+<div class="opt">
+  <h2><b>B</b>One big button</h2>
+  <p class="why">The home page is almost empty: one big "Practise" button, the readiness meter, and the next contract. Everything else is still in the tabs. It's the calmest of the three and quickest to start, with fewer choices when you only have a minute.</p>
+  <div class="book">
+    <div class="top">
+      <span class="logo">Sirr <span class="ar">سِرّ</span></span>
+      <div class="langs"><span class="lang on">Arabic</span><span class="lang">Español</span></div>
+      <div class="stats">Level 4 · streak 3 days<div class="bar"><i></i></div></div>
+    </div>
+    <div class="tabs"><span class="tab on">Home</span><span class="tab">Contracts</span><span class="tab">Review</span><span class="tab">Letters</span><span class="tab">Trace</span><span class="tab">Dictionary</span><span class="tab">Settings</span></div>
+    <div class="page" style="text-align:center">
+      <div class="ar" style="font-size:64px;color:var(--wine);line-height:1.2">أَهْلًا يَا رُوز</div>
+      <div class="small" style="margin-bottom:18px">ahlan yā Rōz · welcome, Rose</div>
+      <span class="btn main" style="font-size:24px;padding:14px 60px">Practise (2 min)</span>
+      <div class="small" style="margin-top:10px">5 reviews due · then 3 new phrases</div>
+      <div style="width:420px;margin:26px auto 0;text-align:left">
+        <div class="small">Ready for the next set: 61% well known, goal 75%</div>
+        <div class="meter"><i style="width:61%"></i></div>
+        <div class="small">Next contract: At the café &nbsp;<span class="btn" style="font-size:14px;padding:3px 10px">Open</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ C ============ -->
+<div class="opt">
+  <h2><b>C</b>A small card over the game</h2>
+  <p class="why">Pressing the minimap button opens a small card, not the whole book, so you can keep an eye on your flight or the group queue. The card has one question at a time. "Open the book" goes to the full book for lessons, tracing and settings. It covers the least, but long lessons still need the full book.</p>
+  <div class="scene">
+    <div class="mini">
+      <div class="head">Sirr <span class="ar">سِرّ</span><span style="font-size:14px;color:#cdb88f">· Arabic ▾</span><span class="x">✕</span></div>
+      <div class="body">
+        <div class="small" style="text-align:left">3 of 8 · Say it out loud, then check</div>
+        <div class="meter"><i style="width:37%;background:var(--wine)"></i></div>
+        <div style="font-size:24px;margin:16px 0">"I'd like a coffee, please"</div>
+        <span class="btn main">Check</span>
+        <div style="margin-top:14px;display:flex;justify-content:space-between" class="small"><span>Open the book</span><span>5 due · 61% known</span></div>
+      </div>
+    </div>
+    <div class="hint">(your game behind it)</div>
+  </div>
+</div>
+</body>
+</html>
