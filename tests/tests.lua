@@ -8,8 +8,64 @@ local function ok(cond, what)
     if not cond then failed = true end
 end
 
+-- === the core: languages, migration, safe handlers ============================================
+local function CopyDef(t, seen)
+    if type(t) ~= "table" then return t end
+    seen = seen or {}
+    if seen[t] then return seen[t] end
+    local c = {}
+    seen[t] = c
+    for k, v in pairs(t) do c[CopyDef(k, seen)] = CopyDef(v, seen) end
+    return c
+end
+ok(Sirr and Sirr.RegisterLanguage, "the core offers RegisterLanguage")
+local okReg = Sirr.RegisterLanguage(FAKE)               -- from fake_lang.lua
+ok(okReg and ns.LANG.xx and ns.LANG.xx.items["W:hola"], "a valid language registers and is indexed")
+ok(ns.LANG.xx.lesson.x2.i == 2 and ns.LANG.xx.items["W:no"].lesson == "x2" and #ns.LANG.xx.words == 8
+    and ns.LANG.xx.items["W:hola"].speak and not ns.LANG.xx.items["W:agua"].speak, "its lessons and items are numbered and linked")
+local bad = CopyDef(FAKE); bad.id = "yy"; bad.lessons[1].items[1].m = nil
+local okBad, why = Sirr.RegisterLanguage(bad)
+ok(not okBad and why:find("meaning") and ns.Failed[1].id == "yy" and not ns.LANG.yy, "validation: a broken lesson rejects only that module (" .. tostring(why) .. ")")
+local dup = CopyDef(FAKE); dup.id = "zz"; dup.lessons[2].id = dup.lessons[1].id
+ok(not Sirr.RegisterLanguage(dup), "validation: duplicate lesson ids")
+ok(not Sirr.RegisterLanguage(FAKE), "the same id twice is refused")
+ok(not Sirr.RegisterLanguage({ id = "Bad Id", name = "x", units = {}, lessons = {} }) and not Sirr.RegisterLanguage("nope"), "validation: a bad id or no definition at all")
+ok(ns.LANG.ar and ns.Langs[1] == ns.LANG.ar and ns.Langs[2] == ns.LANG.xx and #ns.Langs == 2, "the languages are kept in registration order")
+-- migration
+SirrDB = { xp = 140, done = { s1 = true }, srs = { ["L:ب"] = { b = 2, d = 5 } }, known = { ["ب"] = 3 }, streak = { d = 9, n = 4 }, traced = 2, set = { volume = 55 }, mine = "keep" }
 M.Fire("ADDON_LOADED", "Sirr")
-ok(type(SirrDB) == "table" and SirrDB.xp == 0 and SirrDB.set.volume == 80, "saved progress starts empty, with default settings")
+ok(SirrDB.lang.ar.xp == 140 and SirrDB.lang.ar.srs["L:ب"].b == 2 and SirrDB.lang.ar.streak.n == 4 and SirrDB.xp == nil and SirrDB.set.volume == 55 and SirrDB.v == 2, "migration: the old save moves under Arabic, settings stay")
+ok(SirrDB.lang.ar.done.s1 and SirrDB.lang.ar.known["ب"] == 3 and SirrDB.lang.ar.traced == 2 and SirrDB.mine == "keep" and SirrDB.set.rate == -3, "migration: nothing lost, unknown data kept, missing settings filled")
+M.Fire("ADDON_LOADED", "Sirr")
+ok(SirrDB.lang.ar.xp == 140, "migration runs once")
+ok(ns.Lang() == ns.LANG.ar and ns.P() == SirrDB.lang.ar and ns.Level() == 2, "the current language is Arabic, and the core works on its progress")
+ns.SetLang("xx")
+ok(ns.Lang() == ns.LANG.xx and SirrDB.set.lang == "xx" and ns.P().xp == 0 and ns.NextLesson().id == "x1", "switching language switches progress")
+ns.AddXP(30)
+ok(ns.P("xx").xp == 30 and ns.P("ar").xp == 140, "progress is kept per language")
+ns.SetLang("ar")
+SirrDB = { v = 2, set = { lang = "ar" }, lang = { ar = { xp = "lots", srs = 3 } } }
+M.Fire("ADDON_LOADED", "Sirr")
+ok(ns.P().xp == 0 and type(ns.P().srs) == "table" and ns.P().streak.n == 0, "loading fixes progress of the wrong type")
+-- safe handlers
+local calls = 0
+local f = ns.Safe(function() calls = calls + 1; error("boom") end)
+f(); f()
+ok(calls == 2 and #M.errors == 1, "a failing handler reports once and keeps running")
+ok(ns.Safe(function(a, b) return a + b, "x" end)(2, 3) == 5, "a safe handler passes its results through")
+local bclicks = 0
+local broken = ns.UI.Button(UIParent, "Broken", 100, 30, function() bclicks = bclicks + 1; error("button boom") end)
+broken:Click(); broken:Click()
+ns.On("SIRR_TEST_EVENT", function() error("event boom") end)
+M.Fire("SIRR_TEST_EVENT"); M.Fire("SIRR_TEST_EVENT")
+ok(bclicks == 2 and #M.errors == 3, "buttons and events are safe handlers too (" .. #M.errors .. " errors reported)")
+broken:Hide()
+for i = #M.errors, 1, -1 do M.errors[i] = nil end
+
+-- === a fresh start ========================================================================
+SirrDB = nil
+M.Fire("ADDON_LOADED", "Sirr")
+ok(type(SirrDB) == "table" and ns.P().xp == 0 and SirrDB.v == 2 and SirrDB.set.volume == 80, "saved progress starts empty, with default settings")
 ok(SirrMinimapButton and SirrMinimapButton:IsShown(), "the minimap button is there")
 
 -- === the course and the font ==========================================================
@@ -121,13 +177,13 @@ while ns.Practice.Current() and asked < 40 do
     asked = asked + 1
 end
 ok(asked > 8 and asked < 40, "the test runs through its questions (" .. asked .. ", one missed and asked again)")
-ok(SirrDB.done.s1 and SirrDB.xp == 25, "the contract is fulfilled: +25 XP")
+ok(ns.P().done.s1 and ns.P().xp == 25, "the contract is fulfilled: +25 XP")
 local deck = 0
-for _ in pairs(SirrDB.srs) do deck = deck + 1 end
+for _ in pairs(ns.P().srs) do deck = deck + 1 end
 ok(deck == 7, "its 4 letters and 3 words go into the review deck (" .. deck .. ")")
 texts = table.concat(M.Texts(SirrBook), "\n")
 ok(texts:find("Contract fulfilled", 1, true) and M.Button(SirrBook, "Next: Hello, how are you?"), "the end card offers the next contract")
-ok(SirrDB.streak.n == 1, "a day's streak starts")
+ok(ns.P().streak.n == 1, "a day's streak starts")
 
 -- every contract's lesson page and test open, with and without a voice
 local errs = #M.errors
@@ -159,11 +215,11 @@ ok(go, "the next day, all 7 are due")
 go:Click()
 local reviewed = 0
 while ns.Practice.Current() and reviewed < 20 do answerRight(); ns.Practice.Next(); reviewed = reviewed + 1 end
-ok(reviewed == 7 and #ns.Due() == 0 and SirrDB.xp == 25 + 28, "reviewed all 7: none due now, +4 XP each")
-local card = SirrDB.srs["L:ب"]
+ok(reviewed == 7 and #ns.Due() == 0 and ns.P().xp == 25 + 28, "reviewed all 7: none due now, +4 XP each")
+local card = ns.P().srs["L:ب"]
 ok(card and card.b == 1 and card.d == ns.Today() + 1, "a right card comes back later")
 ns.Reviewed("L:ب", false)
-ok(SirrDB.srs["L:ب"].b == 0, "a missed card starts over")
+ok(ns.P().srs["L:ب"].b == 0, "a missed card starts over")
 
 -- === a speaking contract ===================================================================
 ns.Book.Show("lesson", "e1")
@@ -204,7 +260,7 @@ ns.Book.Show("lesson", "e1")
 M.Button(SirrBook, "Start the test"):Click()
 local n = 0
 while ns.Practice.Current() and n < 40 do answerRight(); ns.Practice.Next(); n = n + 1 end
-ok(SirrDB.done.e1, "the speaking contract is fulfilled")
+ok(ns.P().done.e1, "the speaking contract is fulfilled")
 
 -- === today's session ===========================================================================
 M.now = M.now + 86400 + 60
@@ -245,9 +301,9 @@ pad.Begin(); M.cursor = { 500, 500 }; pad.Move(); pad.End()
 ok(pad.Strokes() == 2, "and another")
 pad.Undo()
 ok(pad.Strokes() == 1, "Undo takes back the last one")
-local xp = SirrDB.xp
+local xp = ns.P().xp
 M.Button(SirrBook, "Next shape"):Click()
-ok(SirrDB.xp == xp + 3 and SirrDB.traced == 1, "a traced shape is worth 3 XP")
+ok(ns.P().xp == xp + 3 and ns.P().traced == 1, "a traced shape is worth 3 XP")
 
 -- === the dictionary ===========================================================================
 local found = ns.Dictionary.Find("kitab")

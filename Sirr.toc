@@ -9,6 +9,7 @@
 
 Data.lua
 Core.lua
+Registry.lua
 Speech.lua
 UI.lua
 Practice.lua
@@ -19,3 +20,4 @@ Trace.lua
 Dictionary.lua
 Settings.lua
 Minimap.lua
+Arabic.lua

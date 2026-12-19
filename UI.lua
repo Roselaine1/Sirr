@@ -69,7 +69,7 @@ function U.Button(parent, text, w, h, onClick, style, size)
     b.text:SetJustifyV("MIDDLE")
     b.text:SetText(text or "")
     b.SetLabel = function(self, t) self.text:SetText(t or "") end
-    b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end)
+    b:SetScript("OnClick", ns.Safe(function(self, ...) if onClick then onClick(self, ...) end end))
     b:SetScript("OnEnable", function(self) self:SetAlpha(1) end)
     b:SetScript("OnDisable", function(self) self:SetAlpha(0.45) end)
     b.style = style
@@ -184,7 +184,7 @@ end
 
 function B.UpdateHeader()
     if not book then return end
-    local db = ns.DB()
+    local db = ns.P()
     local lv = ns.Level()
     book.rank:SetText(("Level %d  ·  %s"):format(lv, ns.Rank()))
     book.fill:SetWidth(math.max(1, 260 * ((lv >= 60) and 1 or (db.xp % 100) / 100)))

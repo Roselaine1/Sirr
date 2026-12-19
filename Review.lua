@@ -62,7 +62,7 @@ local function Page(page, mode)
     local about = U.Text(h, 17, U.FADED)
     about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6); about:SetWidth(900)
     about:SetText("Everything from fulfilled contracts goes into this deck. Cards you get right come back later and later; cards you miss come back tomorrow.")
-    local db = ns.DB()
+    local db = ns.P()
     local due = ns.Due()
     local size = ns.DeckSize()
     if size == 0 then

@@ -16,5 +16,6 @@ load(open(os.path.join(HERE, "mocks.lua"), encoding="utf-8").read(), "mocks.lua"
 ns = lua.table()
 for f in files:
     load(open(os.path.join(ADDON, f), encoding="utf-8").read(), f)("Sirr", ns)
+load(open(os.path.join(HERE, "fake_lang.lua"), encoding="utf-8").read(), "fake_lang.lua")()
 failed = load(open(os.path.join(HERE, "tests.lua"), encoding="utf-8").read(), "tests.lua")(ns)
 sys.exit(1 if failed else 0)

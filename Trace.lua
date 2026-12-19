@@ -154,7 +154,7 @@ local function Page(page, c, f)
     local clear = U.Button(side, "Clear", 140, 32, T.Clear)
     clear:SetPoint("LEFT", undo, "RIGHT", 10, 0)
     local nextShape = U.Button(side, "Next shape  +3 XP", 290, 40, function()
-        if T.Strokes() > 0 then ns.DB().traced = (ns.DB().traced or 0) + 1; ns.AddXP(3) end
+        if T.Strokes() > 0 then ns.P().traced = (ns.P().traced or 0) + 1; ns.AddXP(3) end
         if form < 4 then form = form + 1 else letter = letter % 28 + 1; form = 1 end
         B.Show("trace")
     end, "main", 18)

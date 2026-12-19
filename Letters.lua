@@ -21,7 +21,7 @@ local function Page(page, pick)
     about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4); about:SetWidth(560)
     about:SetText("Read right to left, from the top right. Sand tiles never join the next letter.")
 
-    local known = ns.DB().known
+    local known = ns.P().known
     for i, L in ipairs(ns.LETTERS) do
         local row, col = math.floor((i - 1) / 7), (i - 1) % 7
         local b = U.Button(h, "", 76, 96, function() selected = i; ns.Speech.Say(L.n); B.Show("letters") end, "plain", 36)

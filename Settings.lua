@@ -93,7 +93,7 @@ local function Page(page)
     local where = U.Text(h, 14, U.FADED)
     where:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -8); where:SetWidth(440)
     where:SetText("With the minimap button hidden, open the book from the game's AddOns menu (by the minimap).")
-    local db = ns.DB()
+    local db = ns.P()
     local progress = U.Text(h, 16, U.INK)
     progress:SetPoint("TOPLEFT", where, "BOTTOMLEFT", 0, -24); progress:SetWidth(440)
     local done = 0
@@ -110,8 +110,7 @@ if StaticPopupDialogs then
         text = "Start Sirr's course over? Your contracts, review deck and XP are cleared. This can't be undone.",
         button1 = YES or "Yes", button2 = NO or "No",
         OnAccept = function()
-            local db = ns.DB()
-            db.xp, db.done, db.srs, db.known, db.traced, db.streak = 0, {}, {}, {}, 0, { d = 0, n = 0 }
+            ns.ResetProgress()
             B.Show("contracts")
         end,
         timeout = 0, whileDead = true, hideOnEscape = true,

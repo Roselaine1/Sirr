@@ -21,6 +21,7 @@ function M.Update()
 end
 
 local function Build()
+    if btn then M.Update() return end
     btn = CreateFrame("Button", "SirrMinimapButton", Minimap)
     btn:SetSize(32, 32)
     btn:SetFrameStrata("MEDIUM")

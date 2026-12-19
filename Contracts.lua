@@ -20,7 +20,7 @@ local function MapPage(page)
     local h = CreateFrame("Frame", nil, page)
     h:SetAllPoints()
     page.holder = h
-    local db = ns.DB()
+    local db = ns.P()
     local nextL = ns.NextLesson()
     local due = #ns.Due()
 
@@ -236,7 +236,7 @@ end
 function C.Earlier(lesson, n)
     local pool = {}
     for _, L in ipairs(ns.LESSONS) do
-        if L.speak and L.i < lesson.i and ns.DB().done[L.id] then
+        if L.speak and L.i < lesson.i and ns.P().done[L.id] then
             for _, it in ipairs(L.items) do
                 if it.k == "P" and ns.ITEMS[it.id] == it then pool[#pool + 1] = it end
             end
@@ -375,7 +375,7 @@ local function LessonPage(page, id)
     local about = U.Text(h, 15, U.FADED, "RIGHT")
     about:SetPoint("RIGHT", start, "LEFT", -14, 0)
     about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(
-        math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.DB().done[lesson.id] and "8" or "25"))
+        math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.P().done[lesson.id] and "8" or "25"))
     if lesson.speak and ns.Speech.CanSpeak() then
         local v = U.Text(h, 14, U.FADED)
         v:SetPoint("BOTTOMLEFT", 24, 14); v:SetWidth(460)
@@ -393,7 +393,7 @@ function C.Test(page, lesson)
     if page.holder then page.holder:Hide() end
     ns.Practice.Start(page, C.Queue(lesson), {
         onDone = function(right, total)
-            local db = ns.DB()
+            local db = ns.P()
             local first = not db.done[lesson.id]
             db.done[lesson.id] = true
             ns.AddToDeck(lesson)
