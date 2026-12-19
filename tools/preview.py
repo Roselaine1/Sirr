@@ -196,7 +196,19 @@ B = ns.Book
 B.Show("contracts"); shot("contracts")
 B.Show("lesson", "s3"); shot("lesson_letters")
 B.Show("lesson", "v9"); shot("lesson_words")
-B.Show("lesson", "c4"); shot("lesson_talk")
+B.Show("lesson", "e6"); shot("lesson_talk")
+G.MOCK.voices = lua.eval('{ { voiceID = 7, name = "Microsoft Hoda - Arabic (Egypt)" } }')
+P = ns.Practice
+for kind, iid in [("say", "W:إِزَّيِّك؟"), ("shadow", "W:مِش فَاهْمَة"), ("twin", "W:عَايْزَة قَهْوَة، لَوْ سَمَحْت"), ("reply", "W:لَأ، مِنْ غِير سُكَّر.")]:
+    item = ns.ITEMS[iid]
+    if kind == "reply":
+        for it in ns.LESSON["e6"]["items"].values():
+            if it.ps and it.a == "لَأ، مِنْ غِير سُكَّر.": item = it
+    P.Start(G.SirrBook, lua.table_from([P.Make(item, kind)]), lua.eval("{ onDone = function() end }"))
+    shot("speak_" + kind)
+    if kind == "say":
+        P.Reveal(); shot("speak_say_checked")
+    P.Hide()
 B.Show("lesson", "s1")
 G.MOCK.Button(G.SirrBook, "Start the test").Click(G.MOCK.Button(G.SirrBook, "Start the test"))
 for i in range(12):

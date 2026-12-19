@@ -44,7 +44,7 @@ local function Row(sc, i)
     row.m:SetPoint("LEFT", 570, 8); row.m:SetWidth(270)
     row.from = U.Text(row, 13, U.FADED)
     row.from:SetPoint("TOPLEFT", row.m, "BOTTOMLEFT", 0, -2); row.from:SetWidth(270)
-    row.hear = U.Button(row, "Hear", 80, 28, function(self) ns.Speech.Say(self:GetParent().item.a) end)
+    row.hear = U.Button(row, "Hear", 80, 28, function(self) ns.Speech.Say(ns.Voice(self:GetParent().item)) end)
     row.hear:SetPoint("RIGHT", -8, 0)
     sc.rows[i] = row
     return row

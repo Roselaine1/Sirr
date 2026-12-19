@@ -83,6 +83,24 @@ def tiles_letters(word):
 
 def build():
     bk = Baker()
+
+    def word_item(k, a, t, m, f=None, v=None):
+        it = dict(k=k, a=a, s=bk.show(a), t=t, m=m, id="W:" + a)
+        if f:
+            it["f"], it["fa"] = bk.show(f), f
+        if v:
+            it["v"] = v
+        if k == "W":
+            lt = tiles_letters(a)
+            if lt:
+                it["lt"] = [bk.show(x) for x in lt]
+                it["lta"] = lt
+        ws = a.split()
+        if 2 <= len(ws) <= 8:
+            it["wt"] = [bk.show(x) for x in ws]
+            it["wta"] = ws
+        return it
+
     letters = []
     for (c, n, name, t, tip, w, wt, wm, j) in LETTERS:
         forms = [c, c + TATWEEL, TATWEEL + c + TATWEEL, TATWEEL + c] if j else [c, c, TATWEEL + c, TATWEEL + c]
@@ -94,25 +112,25 @@ def build():
         for c in L.get("letters", ""):
             items.append(dict(k="L", c=c, id="L:" + c))
         for a, t, m in L.get("w", []):
-            it = dict(k="W", a=a, s=bk.show(a), t=t, m=m, id="W:" + a)
-            lt = tiles_letters(a)
-            if lt:
-                it["lt"] = [bk.show(x) for x in lt]
-                it["lta"] = lt
-            ws = a.split()
-            if 2 <= len(ws) <= 8:
-                it["wt"] = [bk.show(x) for x in ws]
-                it["wta"] = ws
+            items.append(word_item("W", a, t, m))
+        for row in L.get("p", []):
+            a, t, m = row[:3]
+            f = row[3] if len(row) > 3 else None
+            v = row[4] if len(row) > 4 else None
+            items.append(word_item("P", a, t, m, f=f, v=v))
+        prev = None
+        for row in L.get("d", []):
+            sp, a, t, m = row[:4]
+            v = row[4] if len(row) > 4 else None
+            it = word_item("D", a, t, m, v=v)
+            it["sp"] = sp
+            if prev and sp == "a" and prev["sp"] == "b":
+                it["ps"], it["pa"], it["pt"], it["pm"] = prev["s"], prev.get("v") or prev["a"], prev["t"], prev["m"]
+            prev = it
             items.append(it)
-        for sp, a, t, m in L.get("d", []):
-            it = dict(k="D", sp=sp, a=a, s=bk.show(a), t=t, m=m, id="W:" + a)
-            ws = a.split()
-            if 2 <= len(ws) <= 8:
-                it["wt"] = [bk.show(x) for x in ws]
-                it["wta"] = ws
-            items.append(it)
-        lessons.append(dict(id=L["id"], u=L["u"], t=bk.show(L["t"]), sub=bk.show(L["sub"]),
-                            intro=[bk.show(p) for p in L["intro"]], letters=list(L.get("letters", "")), items=items))
+        lessons.append(dict(id=L["id"], u=L["u"], t=bk.show(L["t"]), sub=bk.show(L["sub"]), who=L.get("who"),
+                            speak=L["u"] == 0, intro=[bk.show(p) for p in L["intro"]],
+                            letters=list(L.get("letters", "")), items=items))
     # every letter alone, for answer tiles and anywhere a letter stands by itself
     for c, *_ in LETTERS:
         bk.word(c)
@@ -150,8 +168,9 @@ def write_lua(bk, letters, lessons, codes):
     out.append("}")
     out.append("ns.LESSONS = {")
     for L in lessons:
-        out.append("    { id = %s, u = %d, t = %s, sub = %s, letters = { %s }," % (
-            lua_str(L["id"]), L["u"] + 1, S(L["t"]), S(L["sub"]), ", ".join(lua_str(c) for c in L["letters"])))
+        out.append("    { id = %s, u = %d, t = %s, sub = %s, letters = { %s }%s%s," % (
+            lua_str(L["id"]), L["u"] + 1, S(L["t"]), S(L["sub"]), ", ".join(lua_str(c) for c in L["letters"]),
+            ", speak = true" if L["speak"] else "", (", who = " + lua_str(L["who"])) if L["who"] else ""))
         out.append("      intro = { %s }," % ", ".join(S(p) for p in L["intro"]))
         out.append("      items = {")
         for it in L["items"]:
@@ -163,6 +182,12 @@ def write_lua(bk, letters, lessons, codes):
                 extra += ", lt = { %s }, lta = { %s }" % (", ".join(S(x) for x in it["lt"]), ", ".join(lua_str(x) for x in it["lta"]))
             if "wt" in it:
                 extra += ", wt = { %s }, wta = { %s }" % (", ".join(S(x) for x in it["wt"]), ", ".join(lua_str(x) for x in it["wta"]))
+            if "f" in it:
+                extra += ", f = %s, fa = %s" % (S(it["f"]), lua_str(it["fa"]))
+            if "v" in it:
+                extra += ", v = %s" % lua_str(it["v"])
+            if "ps" in it:
+                extra += ", ps = %s, pa = %s, pt = %s, pm = %s" % (S(it["ps"]), lua_str(it["pa"]), lua_str(it["pt"]), lua_str(it["pm"]))
             sp = ", sp = %s" % lua_str(it["sp"]) if it["k"] == "D" else ""
             out.append("        { k = %s%s, a = %s, s = %s, t = %s, m = %s, id = %s%s }," % (
                 lua_str(it["k"]), sp, lua_str(it["a"]), S(it["s"]), lua_str(it["t"]), lua_str(it["m"]), lua_str(it["id"]), extra))

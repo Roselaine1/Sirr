@@ -13,7 +13,20 @@ ok(type(SirrDB) == "table" and SirrDB.xp == 0 and SirrDB.set.volume == 80, "save
 ok(SirrMinimapButton and SirrMinimapButton:IsShown(), "the minimap button is there")
 
 -- === the course and the font ==========================================================
-ok(#ns.LETTERS == 28 and #ns.LESSONS == 31 and #ns.UNITS == 4, "28 letters, 31 contracts in 4 units")
+ok(#ns.LETTERS == 28 and #ns.LESSONS == 33 and #ns.UNITS == 3, "28 letters, 33 contracts in 3 units")
+local speak, read = 0, 0
+for i, L in ipairs(ns.LESSONS) do
+    if L.speak then speak = speak + 1 else read = read + 1 end
+end
+ok(speak == 14 and read == 19 and ns.LESSONS[1].speak and not ns.LESSONS[2].speak,
+    "14 speaking contracts and 19 reading ones, alternating from the start")
+local twins, voiced = 0, 0
+for _, it in ipairs(ns.WORDS) do
+    if it.fa then twins = twins + 1 end
+    if it.v then voiced = voiced + 1 end
+end
+ok(twins > 60 and voiced >= 5, "phrases carry their formal written twin (" .. twins .. "), and ق words a spelling for the voice (" .. voiced .. ")")
+ok(ns.Voice(ns.ITEMS["W:دِلْوَقْتِي"]) == "دِلْوَءْتِي", "the voice says dilwaʾti with a catch, the Egyptian way")
 local function arabicLeft(s) return s:find("[\216-\219][\128-\191]") ~= nil end -- raw Arabic letters (U+0600-06FF)
 local function baked(s) return s:find("\238[\128-\191][\128-\191]") ~= nil or s:find("\239[\128-\163][\128-\191]") ~= nil end
 local bad = {}
@@ -34,6 +47,7 @@ end
 ok(#bad == 0, "every Arabic text shown is baked into the font, and keeps its real spelling for speech " .. table.concat(bad, ", "))
 ok(ns.Bare("خَنْجَر") == "خنجر" and ns.Bare("الشَّمْس") == "الشمس", "vowel marks come off for comparing and spelling")
 ok(#ns.Chars("خنجر") == 4, "a word splits into its letters")
+ok(ns.Key("لَأ، مِنْ غِير سُكَّر.") == ns.Key("لأ من غير سكر"), "answers compare without marks or punctuation, so no choice shows up twice")
 local dagger = ns.ITEMS["W:خَنْجَر"]
 ok(dagger and ns.Contracts.Sounds(dagger):find("kh") and ns.Contracts.Sounds(dagger):find(" j"), "letter by letter: khanjar reads kh · n · j · r")
 
@@ -56,13 +70,16 @@ SirrMinimapButton:Click("LeftButton")
 ok(SirrBook and SirrBook:IsShown() and ns.Book.Current() == "contracts", "the minimap button opens the book at the contracts")
 ok(M.fontsSet[ns.FONT], "the book writes with the addon's own font")
 local texts = table.concat(M.Texts(SirrBook), "\n")
-ok(texts:find("Contract 1 of 31", 1, true) and texts:find("Alif", 1, true), "the next contract is the first one")
+ok(texts:find("Contract 1 of 33", 1, true) and texts:find("Hello, how are you?", 1, true), "the next contract is the first one: speaking")
 ok(SirrBook:GetScale() > 0 and SirrBook:GetScale() <= 1080 * 0.96 / 720 + 0.001, "the book fits the screen")
 
 -- === a whole contract ===================================================================
 local function answerRight()
     local ex = ns.Practice.Current()
-    if ex.build then
+    if ex.self then
+        if ex.reveal then ns.Practice.Reveal() end
+        ns.Practice.Grade(true)
+    elseif ex.build then
         local ui = ns.Practice.Frame()
         local _ = ui
         for want = 1, #ex.build.answer do
@@ -77,7 +94,10 @@ local function answerRight()
 end
 local function answerWrong()
     local ex = ns.Practice.Current()
-    if ex.build then
+    if ex.self then
+        if ex.reveal then ns.Practice.Reveal() end
+        ns.Practice.Grade(false)
+    elseif ex.build then
         for i = #ex.build.tiles, 1, -1 do ns.Practice.Tile(i) end
         if #ex.build.tiles == 1 then ns.Practice.Tile(1) end
         ns.Practice.Check()
@@ -106,7 +126,7 @@ local deck = 0
 for _ in pairs(SirrDB.srs) do deck = deck + 1 end
 ok(deck == 7, "its 4 letters and 3 words go into the review deck (" .. deck .. ")")
 texts = table.concat(M.Texts(SirrBook), "\n")
-ok(texts:find("Contract fulfilled", 1, true) and M.Button(SirrBook, "Next: Nūn and yāʾ"), "the end card offers the next contract")
+ok(texts:find("Contract fulfilled", 1, true) and M.Button(SirrBook, "Next: Hello, how are you?"), "the end card offers the next contract")
 ok(SirrDB.streak.n == 1, "a day's streak starts")
 
 -- every contract's lesson page and test open, with and without a voice
@@ -115,7 +135,9 @@ for _, lesson in ipairs(ns.LESSONS) do
     ns.Book.Show("lesson", lesson.id)
     local q = ns.Contracts.Queue(lesson)
     for _, ex in ipairs(q) do
-        if not ex.build then
+        if ex.self then
+            if not (ex.english or ex.big) then M.errors[#M.errors + 1] = lesson.id .. " " .. ex.kind .. " shows nothing" end
+        elseif not ex.build then
             local rights = 0
             for _, o in ipairs(ex.opts) do if o.right then rights = rights + 1 end end
             if rights ~= 1 or #ex.opts < 2 then M.errors[#M.errors + 1] = lesson.id .. " " .. ex.kind .. " has " .. rights .. " right answers" end
@@ -124,7 +146,7 @@ for _, lesson in ipairs(ns.LESSONS) do
         end
     end
 end
-ok(#M.errors == errs, "all 31 contracts open, and every question has exactly one right answer " .. table.concat(M.errors, "; ", errs + 1))
+ok(#M.errors == errs, "all 33 contracts open, and every question has exactly one right answer " .. table.concat(M.errors, "; ", errs + 1))
 
 -- === the review deck =======================================================================
 ns.Book.Show("review")
@@ -142,6 +164,64 @@ local card = SirrDB.srs["L:ب"]
 ok(card and card.b == 1 and card.d == ns.Today() + 1, "a right card comes back later")
 ns.Reviewed("L:ب", false)
 ok(SirrDB.srs["L:ب"].b == 0, "a missed card starts over")
+
+-- === a speaking contract ===================================================================
+ns.Book.Show("lesson", "e1")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("izzayyik", 1, true) and texts:find("Written:", 1, true), "the phrases show how they're said and their written twin")
+local before = #M.spoken
+M.Button(SirrBook, "Say it with me (3x)"):Click()
+ok(#M.spoken == before + 3, "Say it with me plays a phrase three times")
+ok(M.Button(SirrBook, "Role-play: you answer Mona"), "a conversation can be role-played")
+local q = ns.Contracts.Queue(ns.LESSON["e1"])
+kindsSeen = {}
+for _, ex in ipairs(q) do kindsSeen[ex.kind] = true end
+ok(#q <= ns.Contracts.MAX_SPEAK and kindsSeen.say, "the test is mostly saying it yourself (" .. #q .. " questions)")
+local sawKinds = {}
+for _ = 1, 60 do sawKinds[ns.Practice.Make(ns.ITEMS["W:إِزَّيِّك؟"]).kind] = true end
+ok(sawKinds.say and sawKinds.shadow and sawKinds.twin, "phrase exercises: say it, shadow it, and the written twin")
+-- say it: check shows the answer and plays it, then you grade yourself
+ns.Practice.Start(ns.Book.Frame and ns.Book.Frame() or SirrBook, { ns.Practice.Make(ns.ITEMS["W:إِزَّيِّك؟"], "say") }, { onDone = function() end })
+local ex = ns.Practice.Current()
+before = #M.spoken
+ns.Practice.Grade(true)
+ok(not ex.answered, "you can't grade yourself before checking the answer")
+ns.Practice.Reveal()
+ok(#M.spoken == before + 1 and M.spoken[#M.spoken].text == "إِزَّيِّك؟", "Check plays the answer")
+ns.Practice.Grade(true)
+ok(ex.answered, "then you grade yourself")
+ns.Practice.Hide()
+-- role-play: Mona's line, then your reply
+ns.Book.Show("lesson", "e1")
+M.Button(SirrBook, "Role-play: you answer Mona"):Click()
+ex = ns.Practice.Current()
+ok(ex and ex.kind == "reply" and ex.say == "أَهْلًا! إِزَّيِّك؟", "role-play: Mona speaks first, you pick your reply")
+while ns.Practice.Current() do answerRight(); ns.Practice.Next() end
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("2 / 2", 1, true), "both of your lines answered")
+-- take the contract
+ns.Book.Show("lesson", "e1")
+M.Button(SirrBook, "Start the test"):Click()
+local n = 0
+while ns.Practice.Current() and n < 40 do answerRight(); ns.Practice.Next(); n = n + 1 end
+ok(SirrDB.done.e1, "the speaking contract is fulfilled")
+
+-- === today's session ===========================================================================
+M.now = M.now + 86400 + 60
+ns.Book.Show("contracts")
+local today = M.Button(SirrBook, "Today's session")
+ok(today, "with cards due, the contracts page offers today's session")
+today:Click()
+n = 0
+while ns.Practice.Current() and n < 40 do answerRight(); ns.Practice.Next(); n = n + 1 end
+ok(n > 0 and n <= ns.TODAY_REVIEWS and M.Button(SirrBook, "Next: " .. ns.NextLesson().t), "reviews first (" .. n .. "), then on to the new contract")
+ns.Book.Show("review")
+local drill = M.Button(SirrBook, "Speaking drill (10)")
+ok(drill, "the review deck has a speaking drill")
+drill:Click()
+ex = ns.Practice.Current()
+ok(ex and (ex.kind == "say" or ex.kind == "shadow"), "the drill is all speaking: " .. (ex and ex.kind or "nothing"))
+ns.Practice.Hide()
 
 -- === the alphabet ===========================================================================
 ns.Book.Show("letters")

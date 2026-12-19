@@ -3,7 +3,12 @@
 --   letters: which sound does this letter make, which letter did you hear, which letter is this joined shape
 --   words:   what does it mean, how do you say it in Arabic, which one did you hear, how is it read,
 --            spell it letter by letter, put the words in order
--- "Heard" exercises only come up when the game has an Arabic voice to speak them.
+--   speaking (Egyptian phrases), mostly recall rather than recognition:
+--            say:    see the English, say the Arabic out loud, then check and grade yourself
+--            shadow: say it along with the voice, then alone, and grade yourself
+--            reply:  someone says a line from the conversation; pick what you say back
+--            twin:   pick the formal, written way of saying an Egyptian phrase
+-- "Heard" exercises (and shadowing) only come up when the game has an Arabic voice.
 
 local _, ns = ...
 local U = ns.UI
@@ -17,6 +22,14 @@ function P.Kinds(it)
     if it.k == "L" then
         local k = { "sound", "shape" }
         if listen then k[#k + 1] = "hearL" end
+        return k
+    end
+    if it.speak then
+        local k = { "say", "say", "mean", "rev" }
+        if listen then k[#k + 1] = "shadow"; k[#k + 1] = "listen" end
+        if it.ps then k[#k + 1] = "reply"; k[#k + 1] = "reply" end
+        if it.fa and #P.Formal() >= 4 then k[#k + 1] = "twin" end
+        if it.wt then k[#k + 1] = "buildW" end
         return k
     end
     local k = { "mean", "rev", "translit" }
@@ -36,6 +49,43 @@ local function Others(it, key)
     for _, x in ipairs(pool) do
         if #out >= 3 then break end
         local k = key(x)
+        if not seen[k] then seen[k] = true; out[#out + 1] = x end
+    end
+    return out
+end
+
+-- Every phrase that has a formal written twin (wrong answers for "twin" questions).
+local formal
+function P.Formal()
+    if not formal then
+        formal = {}
+        for _, x in ipairs(ns.WORDS) do if x.fa then formal[#formal + 1] = x end end
+    end
+    return formal
+end
+
+local function TwinOthers(it)
+    local out, seen = {}, { [it.fa] = true }
+    for _, x in ipairs(ns.Shuffle(P.Formal())) do
+        if #out >= 3 then break end
+        if not seen[x.fa] then seen[x.fa] = true; out[#out + 1] = x end
+    end
+    return out
+end
+
+-- Wrong replies: your other lines and phrases, from this lesson first.
+local function ReplyOthers(it)
+    local out, seen = {}, { [ns.Key(it.a)] = true }
+    local lesson = ns.LESSON[it.lesson]
+    local pool = {}
+    for _, x in ipairs(ns.Shuffle(lesson and lesson.items or {})) do
+        if x.k == "D" and x.sp == "a" then pool[#pool + 1] = x end
+    end
+    for _, x in ipairs(ns.Shuffle(lesson and lesson.items or {})) do if x.k == "P" then pool[#pool + 1] = x end end
+    for _, x in ipairs(ns.Shuffle(ns.WORDS)) do if x.speak then pool[#pool + 1] = x end end
+    for _, x in ipairs(pool) do
+        if #out >= 3 then break end
+        local k = ns.Key(x.a)
         if not seen[k] then seen[k] = true; out[#out + 1] = x end
     end
     return out
@@ -73,9 +123,43 @@ function P.Make(it, kind)
         end
         return ex
     end
+    if kind == "say" then
+        ex.ask = "Say it in Egyptian Arabic, out loud. Then check."
+        ex.english = it.m
+        ex.self, ex.reveal = true, true
+        return ex
+    elseif kind == "shadow" then
+        ex.ask = "Say it along with the voice, then once more on your own."
+        ex.big, ex.size = it.s, 44
+        ex.sub = it.t .. "  ·  " .. it.m
+        ex.say = ns.Voice(it)
+        ex.self = true
+        return ex
+    elseif kind == "reply" then
+        local lesson = ns.LESSON[it.lesson]
+        ex.ask = ("%s says this. What do you say back?"):format(lesson and lesson.who or "They")
+        ex.big, ex.size = it.ps, 40
+        ex.sub = it.pt .. "  ·  " .. it.pm
+        ex.say = it.pa
+        ex.opts = {}
+        for _, o in ipairs(ns.Shuffle({ it, unpack(ReplyOthers(it)) })) do
+            ex.opts[#ex.opts + 1] = { text = o.s, ar = true, size = 26, right = o == it }
+        end
+        return ex
+    elseif kind == "twin" then
+        ex.ask = "That's how people say it. Which is the formal, written way?"
+        ex.big, ex.size = it.s, 44
+        ex.sub = it.t .. "  ·  " .. it.m
+        ex.hear = ns.Voice(it)
+        ex.opts = {}
+        for _, o in ipairs(ns.Shuffle({ it, unpack(TwinOthers(it)) })) do
+            ex.opts[#ex.opts + 1] = { text = o.f, ar = true, size = 26, right = o == it }
+        end
+        return ex
+    end
     if kind == "mean" then
         ex.ask = "What does this mean?"
-        ex.big, ex.hear = it.s, it.a
+        ex.big, ex.hear = it.s, ns.Voice(it)
         ex.opts = {}
         for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return x.m end)) })) do
             ex.opts[#ex.opts + 1] = { text = o.m, right = o == it }
@@ -84,14 +168,14 @@ function P.Make(it, kind)
         ex.ask = "How do you say this in Arabic?"
         ex.english = it.m
         ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Bare(x.a) end)) })) do
+        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
             ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
         end
     elseif kind == "listen" then
         ex.ask = "Listen. Which one did you hear?"
-        ex.say = it.a
+        ex.say = ns.Voice(it)
         ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Bare(x.a) end)) })) do
+        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
             ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
         end
     elseif kind == "translit" then
@@ -137,6 +221,18 @@ local function Build(parent)
     ui.big:SetPoint("TOP", 0, -90); ui.big:SetWidth(700)
     ui.english = U.Text(ui, 30, U.INK, "CENTER")
     ui.english:SetPoint("TOP", 0, -110); ui.english:SetWidth(700)
+    ui.sub = U.Text(ui, 18, U.FADED, "CENTER")
+    ui.sub:SetPoint("TOP", 0, -172); ui.sub:SetWidth(700)
+    ui.shown = U.Text(ui, 40, U.INK, "CENTER")
+    ui.shown:SetPoint("TOP", 0, -172); ui.shown:SetWidth(700)
+    ui.shownSub = U.Text(ui, 18, U.WINE, "CENTER")
+    ui.shownSub:SetPoint("TOP", 0, -240); ui.shownSub:SetWidth(700)
+    ui.reveal = U.Button(ui, "Check", 180, 40, function() P.Reveal() end, "main", 18)
+    ui.reveal:SetPoint("TOP", 0, -250)
+    ui.yes = U.Button(ui, "", 230, 44, function() P.Grade(true) end, "main", 18)
+    ui.yes:SetPoint("TOP", -125, -350)
+    ui.no = U.Button(ui, "", 230, 44, function() P.Grade(false) end, "plain", 18)
+    ui.no:SetPoint("TOP", 125, -350)
     ui.hear = U.Button(ui, "Hear it", 140, 34, function() if run and run.ex then ns.Speech.Say(run.ex.hear or run.ex.say) end end)
     ui.hear:SetPoint("TOP", 0, -204)
     ui.opts = {}
@@ -178,10 +274,12 @@ local function Build(parent)
 end
 
 local function HideAll()
-    for _, r in ipairs({ ui.big, ui.english, ui.answer, ui.answerLine, ui.score, ui.result }) do r:Hide() end
+    for _, r in ipairs({ ui.big, ui.english, ui.answer, ui.answerLine, ui.score, ui.result, ui.sub, ui.shown, ui.shownSub }) do r:Hide() end
     for _, b in ipairs(ui.opts) do b:Hide() end
     for _, b in ipairs(ui.tiles) do b:Hide() end
-    for _, b in ipairs({ ui.hear, ui.undo, ui.check, ui.continue, ui.done1, ui.done2 }) do b:Hide() end
+    for _, b in ipairs({ ui.hear, ui.undo, ui.check, ui.continue, ui.done1, ui.done2, ui.reveal, ui.yes, ui.no }) do b:Hide() end
+    ui.hear:ClearAllPoints()
+    ui.hear:SetPoint("TOP", 0, -214)
     ui.feedback:SetText("")
 end
 
@@ -202,13 +300,21 @@ local function Render()
     local ex = run.ex
     ui.prog:SetWidth(math.max(1, (ui.track:GetWidth() or 712) * (run.at - 1) / #run.list))
     ui.ask:SetText(ex.ask)
-    if ex.big then ui.big:SetText(ex.big); ui.big:Show() end
+    if ex.big then ui.big:SetFont(ns.FONT, ex.size or 64, ""); ui.big:SetText(ex.big); ui.big:Show() end
+    if ex.sub then ui.sub:SetText(ex.sub); ui.sub:Show() end
     if ex.english then ui.english:SetText(ex.english); ui.english:Show() end
     if ex.hear or ex.say then
         ui.hear:SetLabel(ex.say and "Play again" or "Hear it")
         ui.hear:Show()
     end
-    if ex.build then
+    if ex.self then
+        if ex.reveal then
+            ui.reveal:Show()
+        else
+            ui.yes:SetLabel("Sounded right"); ui.no:SetLabel("Need more practice")
+            ui.yes:Show(); ui.no:Show()
+        end
+    elseif ex.build then
         ex.picked = {}
         ui.answer:Show(); ui.answerLine:Show()
         local n = #ex.build.tiles
@@ -234,7 +340,7 @@ local function Render()
         for i, o in ipairs(ex.opts) do
             local b = ui.opts[i]
             b:SetLabel(o.text)
-            b.text:SetFont(ns.FONT, o.ar and 32 or 20, "")
+            b.text:SetFont(ns.FONT, o.size or (o.ar and 32 or 20), "")
             U.Mark(b, nil)
             b:SetEnabled(true)
             b:Show()
@@ -251,7 +357,7 @@ local function Finish(right)
     if run.onAnswer then run.onAnswer(ex, right) end
     if right then
         run.right = run.right + 1
-        ui.feedback:SetText("Correct!")
+        ui.feedback:SetText(ex.self and "Nice. It comes back later and later." or "Correct!")
         ui.feedback:SetTextColor(U.OK[1], U.OK[2], U.OK[3])
     else
         if run.extra < 6 and not run.noRetry then
@@ -262,18 +368,23 @@ local function Finish(right)
             local L = ns.LETTER[it.c]
             ui.feedback:SetText(("It's %s  %s  (%s)"):format(L.cs, L.name, L.t))
         else
-            ui.feedback:SetText(("Answer: %s  ·  %s  ·  %s"):format(it.s, it.t, it.m))
+            ui.feedback:SetText(ex.self and "It comes back again in this round, and tomorrow."
+                or ("Answer: %s  ·  %s  ·  %s"):format(it.s, it.t, it.m))
         end
         ui.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
-    if it.k ~= "L" then ns.Speech.Say(it.a) elseif not right then ns.Speech.Say(ns.LETTER[it.c].n) end
+    if it.k ~= "L" then
+        if not ex.self then ns.Speech.Say(ns.Voice(it)) end
+    elseif not right then
+        ns.Speech.Say(ns.LETTER[it.c].n)
+    end
     ns.Touch()
     ui.continue:Show()
 end
 
 function P.Choose(i)
     local ex = run and run.ex
-    if not ex or ex.answered or ex.build then return end
+    if not ex or ex.answered or ex.build or not ex.opts then return end
     for j, o in ipairs(ex.opts) do
         local b = ui.opts[j]
         if o.right then U.Mark(b, "right") elseif j == i then U.Mark(b, "wrong") end
@@ -281,6 +392,32 @@ function P.Choose(i)
         b:SetAlpha(1)
     end
     Finish(ex.opts[i].right)
+end
+
+-- "Say it": show the answer and play it, then you grade yourself.
+function P.Reveal()
+    local ex = run and run.ex
+    if not ex or not ex.reveal or ex.answered then return end
+    local it = ex.it
+    ui.reveal:Hide()
+    ui.shown:SetText(it.s); ui.shown:Show()
+    ui.shownSub:SetText(it.f and (it.t .. "     Written: " .. it.f) or it.t); ui.shownSub:Show()
+    ex.say = ns.Voice(it)
+    ui.hear:SetLabel("Play again")
+    ui.hear:ClearAllPoints()
+    ui.hear:SetPoint("TOP", 0, -290)
+    ui.hear:Show()
+    ui.yes:SetLabel("I said it right"); ui.no:SetLabel("Not yet")
+    ui.yes:Show(); ui.no:Show()
+    ns.Speech.Say(ex.say)
+end
+
+-- Your own grade for a "say it" or "shadow" exercise.
+function P.Grade(right)
+    local ex = run and run.ex
+    if not ex or not ex.self or ex.answered or (ex.reveal and not ui.yes:IsShown()) then return end
+    ui.yes:Hide(); ui.no:Hide()
+    Finish(right)
 end
 
 function P.Tile(i)

@@ -2,6 +2,7 @@
 -- secrets and wants you able to read them. A contract teaches first (letters with their sounds,
 -- shapes and a tip; words with how they're read; or a short conversation), then tests you.
 -- Fulfil it and its words go into your review deck.
+-- Speaking contracts (Egyptian) and reading contracts (the script, standard Arabic) alternate.
 
 local _, ns = ...
 local U = ns.UI
@@ -35,8 +36,8 @@ local function MapPage(page)
     local glyph = U.Text(hero, 60, U.WINE, "CENTER")
     glyph:SetPoint("TOP", 0, -200); glyph:SetWidth(310)
     local go = U.Button(hero, "", 240, 40, nil, "main", 18)
-    go:SetPoint("BOTTOM", 0, 74)
-    local rev = U.Button(hero, "", 240, 34, function() B.Show("review") end)
+    go:SetPoint("BOTTOM", 0, 110)
+    local rev = U.Button(hero, "", 240, 34, function() B.Show("review", "today") end)
     rev:SetPoint("TOP", go, "BOTTOM", 0, -10)
     if nextL then
         who:SetText(("Contract %d of %d  ·  from %s, the fence"):format(nextL.i, #ns.LESSONS, FENCE))
@@ -52,8 +53,10 @@ local function MapPage(page)
             glyph:SetText(nextL.items[1].s)
             glyph:SetFont(ns.FONT, 54, "")
         end
-        go:SetLabel(next(db.done) and "Take the contract" or "Start the course")
-        go:SetScript("OnClick", function() B.Show("lesson", nextL.id) end)
+        go:SetLabel(not next(db.done) and "Start the course" or due > 0 and "Today's session" or "Take the contract")
+        go:SetScript("OnClick", function()
+            if due > 0 then B.Show("review", "today") else B.Show("lesson", nextL.id) end
+        end)
     else
         who:SetText("Every contract fulfilled")
         title:SetText("You can read the secret script.")
@@ -62,7 +65,10 @@ local function MapPage(page)
         go:SetLabel("Review the deck")
         go:SetScript("OnClick", function() B.Show("review") end)
     end
-    rev:SetLabel(due > 0 and ("Review " .. due .. (due == 1 and " card" or " cards")) or "Review deck")
+    rev:SetLabel(due > 0 and ("Today's reviews: " .. math.min(due, ns.TODAY_REVIEWS)) or "Review deck")
+    local plan = U.Text(hero, 14, U.FADED, "CENTER")
+    plan:SetPoint("BOTTOM", 0, 14); plan:SetWidth(300)
+    plan:SetText("About 20 minutes a day: your reviews first, then one new contract.")
 
     -- every contract, by unit, on the right (scrolls)
     local sc = U.Scroll(h)
@@ -154,6 +160,36 @@ local function LetterCard(parent, L, w)
     return card
 end
 
+-- Plays a phrase three times with pauses, for saying it along with the voice.
+function C.Shadow(it)
+    local v = ns.Voice(it)
+    ns.Speech.SayAll({ v, v, v })
+end
+
+local PHRASE_CARD_H = 230
+local function PhraseCard(parent, it, w)
+    local card = U.Card(parent, w, PHRASE_CARD_H)
+    local ar = U.Text(card, 34, U.INK, "CENTER")
+    ar:SetPoint("TOP", 0, 0); ar:SetWidth(w - 20)
+    ar:SetText(it.s)
+    local tr = U.Text(card, 18, U.WINE, "CENTER")
+    tr:SetPoint("TOP", 0, -64); tr:SetWidth(w - 20)
+    tr:SetText(it.t)
+    local m = U.Text(card, 16, U.INK, "CENTER")
+    m:SetPoint("TOP", 0, -92); m:SetWidth(w - 20)
+    m:SetText(it.m)
+    if it.f then
+        local f = U.Text(card, 24, U.FADED, "CENTER")
+        f:SetPoint("TOP", 0, -118); f:SetWidth(w - 20)
+        f:SetText("Written:  " .. it.f)
+    end
+    local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
+    hear:SetPoint("BOTTOMLEFT", 10, 8)
+    local shadow = U.Button(card, "Say it with me (3x)", 170, 26, function() C.Shadow(it) end)
+    shadow:SetPoint("LEFT", hear, "RIGHT", 6, 0)
+    return card
+end
+
 local WORD_CARD_H = 230
 local function WordCard(parent, it, w)
     local card = U.Card(parent, w, WORD_CARD_H)
@@ -170,7 +206,7 @@ local function WordCard(parent, it, w)
     sounds:SetPoint("TOP", 0, -130); sounds:SetWidth(w - 20)
     sounds:SetText(C.Sounds(it))
     sounds:Hide()
-    local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(it.a) end)
+    local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMLEFT", 10, 8)
     local how = U.Button(card, "Letter by letter", 150, 26, function(self)
         sounds:SetShown(not sounds:IsShown())
@@ -180,7 +216,7 @@ local function WordCard(parent, it, w)
     return card
 end
 
-local function DialogueLine(parent, it, w)
+local function DialogueLine(parent, it, w, who)
     local card = U.Card(parent, w, 140)
     local ar = U.Text(card, 30, U.INK, "RIGHT")
     ar:SetPoint("TOPLEFT", 12, 0); ar:SetWidth(w - 24)
@@ -190,23 +226,58 @@ local function DialogueLine(parent, it, w)
     tr:SetText(it.t)
     local m = U.Text(card, 15, U.INK)
     m:SetPoint("TOPLEFT", 12, -92); m:SetWidth(w - 120)
-    m:SetText((it.sp == "a" and "You: " or "Sāra: ") .. it.m)
-    local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(it.a) end)
+    m:SetText((it.sp == "a" and "You: " or (who or "They") .. ": ") .. it.m)
+    local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMRIGHT", -10, 10)
     return card
 end
 
--- Exercises for a lesson: about twelve, each item once or twice.
+-- Earlier speaking phrases mixed into a new test, so old ones keep coming back (interleaving).
+function C.Earlier(lesson, n)
+    local pool = {}
+    for _, L in ipairs(ns.LESSONS) do
+        if L.speak and L.i < lesson.i and ns.DB().done[L.id] then
+            for _, it in ipairs(L.items) do
+                if it.k == "P" and ns.ITEMS[it.id] == it then pool[#pool + 1] = it end
+            end
+        end
+    end
+    local out = {}
+    for i, it in ipairs(ns.Shuffle(pool)) do
+        if i > n then break end
+        out[#out + 1] = ns.Practice.Make(it)
+    end
+    return out
+end
+
+C.MAX_SPEAK, C.MAX_READ = 14, 12
+
+-- Exercises for a lesson: each item once or twice (about twelve), plus, in speaking contracts,
+-- three earlier phrases.
 function C.Queue(lesson)
     local q = {}
     local n = #lesson.items
+    if lesson.speak then
+        for _, it in ipairs(lesson.items) do
+            if it.k == "P" or (it.k == "D" and it.sp == "a") then
+                local kinds = ns.Shuffle(ns.Practice.Kinds(it))
+                q[#q + 1] = ns.Practice.Make(it, kinds[1])
+                if kinds[2] and kinds[2] ~= kinds[1] then q[#q + 1] = ns.Practice.Make(it, kinds[2]) end
+            end
+        end
+        q = ns.Shuffle(q)
+        local old = C.Earlier(lesson, 3)
+        while #q > C.MAX_SPEAK - #old do table.remove(q) end
+        for _, ex in ipairs(old) do table.insert(q, math.random(#q + 1), ex) end
+        return q
+    end
     for _, it in ipairs(lesson.items) do
         local kinds = ns.Shuffle(ns.Practice.Kinds(it))
         q[#q + 1] = ns.Practice.Make(it, kinds[1])
         if (n <= 6 or it.k ~= "L") and kinds[2] then q[#q + 1] = ns.Practice.Make(it, kinds[2]) end
     end
     q = ns.Shuffle(q)
-    while #q > 12 do table.remove(q) end
+    while #q > C.MAX_READ do table.remove(q) end
     return q
 end
 
@@ -246,7 +317,7 @@ local function LessonPage(page, id)
     local letters, words, lines = {}, {}, {}
     for _, it in ipairs(lesson.items) do
         if it.k == "L" then letters[#letters + 1] = it
-        elseif it.k == "W" then words[#words + 1] = it
+        elseif it.k == "W" or it.k == "P" then words[#words + 1] = it
         else lines[#lines + 1] = it end
     end
     local function Heading(text)
@@ -264,24 +335,35 @@ local function LessonPage(page, id)
         y = y + math.ceil(#letters / 3) * (LETTER_CARD_H + 12) + 10
     end
     if #words > 0 then
-        Heading(#letters > 0 and "Words you can read now" or "Words and phrases")
-        for i, it in ipairs(words) do
-            local card = WordCard(c, it, 310)
-            card:SetPoint("TOPLEFT", ((i - 1) % 3) * 322, -y - math.floor((i - 1) / 3) * (WORD_CARD_H + 12))
+        if lesson.speak then
+            Heading("The phrases: hear each one, then say it with the voice")
+            for i, it in ipairs(words) do
+                local card = PhraseCard(c, it, 470)
+                card:SetPoint("TOPLEFT", ((i - 1) % 2) * 482, -y - math.floor((i - 1) / 2) * (PHRASE_CARD_H + 12))
+            end
+            y = y + math.ceil(#words / 2) * (PHRASE_CARD_H + 12) + 10
+        else
+            Heading(#letters > 0 and "Words you can read now" or "Words and phrases")
+            for i, it in ipairs(words) do
+                local card = WordCard(c, it, 310)
+                card:SetPoint("TOPLEFT", ((i - 1) % 3) * 322, -y - math.floor((i - 1) / 3) * (WORD_CARD_H + 12))
+            end
+            y = y + math.ceil(#words / 3) * (WORD_CARD_H + 12) + 10
         end
-        y = y + math.ceil(#words / 3) * (WORD_CARD_H + 12) + 10
     end
     if #lines > 0 then
         Heading("The conversation")
         local all = U.Button(c, "Hear the whole conversation", 280, 30, function()
             local texts = {}
-            for _, it in ipairs(lines) do texts[#texts + 1] = it.a end
+            for _, it in ipairs(lines) do texts[#texts + 1] = ns.Voice(it) end
             ns.Speech.SayAll(texts)
         end)
         all:SetPoint("TOPLEFT", 0, -y)
+        local role = U.Button(c, "Role-play: you answer " .. (lesson.who or "them"), 300, 30, function() C.RolePlay(page, lesson) end)
+        role:SetPoint("LEFT", all, "RIGHT", 10, 0)
         y = y + 40
         for _, it in ipairs(lines) do
-            local card = DialogueLine(c, it, 780)
+            local card = DialogueLine(c, it, 780, lesson.who)
             card:SetPoint("TOPLEFT", it.sp == "a" and 180 or 0, -y)
             y = y + 150
         end
@@ -292,7 +374,13 @@ local function LessonPage(page, id)
     start:SetPoint("BOTTOMRIGHT", -24, 16)
     local about = U.Text(h, 15, U.FADED, "RIGHT")
     about:SetPoint("RIGHT", start, "LEFT", -14, 0)
-    about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(math.min(12, #lesson.items * 2), ns.DB().done[lesson.id] and "8" or "25"))
+    about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(
+        math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.DB().done[lesson.id] and "8" or "25"))
+    if lesson.speak and ns.Speech.CanSpeak() then
+        local v = U.Text(h, 14, U.FADED)
+        v:SetPoint("BOTTOMLEFT", 24, 14); v:SetWidth(460)
+        v:SetText("The game's voice reads Arabic the formal way. Where it differs from Egyptian (jīm is said g, as in go), trust the transliteration.")
+    end
     if not ns.Speech.CanSpeak() then
         local v = U.Text(h, 14, U.FADED)
         v:SetPoint("BOTTOMLEFT", 24, 22); v:SetWidth(520)
@@ -314,6 +402,24 @@ function C.Test(page, lesson)
             ns.Practice.End(page, ("%d / %d"):format(right, total),
                 ("Contract fulfilled.  +%d XP\n%d cards added to your review deck."):format(first and 25 or 8, #lesson.items),
                 nextL and { "Next: " .. nextL.t, function() B.Show("lesson", nextL.id) end } or { "Review the deck", function() B.Show("review") end },
+                { "All contracts", function() B.Show("contracts") end })
+        end,
+    })
+end
+
+-- Role-play: the conversation in order; at each of your lines you pick what you say back.
+function C.RolePlay(page, lesson)
+    local list = {}
+    for _, it in ipairs(lesson.items) do
+        if it.k == "D" and it.ps then list[#list + 1] = ns.Practice.Make(it, "reply") end
+    end
+    if #list == 0 then return end
+    if page.holder then page.holder:Hide() end
+    ns.Practice.Start(page, list, {
+        noRetry = true,
+        onDone = function(right, total)
+            ns.Practice.End(page, ("%d / %d"):format(right, total), "Now try it out loud: play the conversation and say your lines before the voice does.",
+                { "Back to the contract", function() B.Show("lesson", lesson.id) end },
                 { "All contracts", function() B.Show("contracts") end })
         end,
     })

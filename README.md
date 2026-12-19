@@ -5,14 +5,24 @@ the script is a secret you crack one contract at a time.
 
 ## What it does
 
-- **Contracts.** The course is 31 lessons in four units (the script, first words, how Arabic
-  works, short conversations). Each is a contract from Zahra, a fence who trades in secrets. A
-  contract teaches first: letters with their sound, their four joined shapes and a tip on saying
-  them; words with how they're read and what they mean; or a short conversation. Then it tests
-  you with about twelve questions. Questions ask what a word means, how to say something in Arabic,
-  how a word is read, which letter a sound or shape is, or have you spell a word letter by letter
-  or put a phrase's words in order. Questions you miss come back again before the end.
-- **Pronunciation.** Every letter has a tip on how to say it (with Spanish sounds where they help),
+- **Two halves, side by side.** The course is 33 contracts from Zahra, a fence who trades in
+  secrets. Speaking and reading contracts alternate, so you talk from day one:
+  - **Speak: Egyptian Arabic** (14 contracts): what people actually say, in Egypt and in films and
+    TV across the Arab world. Greetings, the phrases that rescue you ("I don't understand", "slowly,
+    please"), the café, directions, time, verbs, feelings and guild chat. Each phrase shows its
+    **formal written twin**, so you learn how it's spoken and how it's written.
+  - **Read and write** (19 contracts): the script, then how standard written Arabic works.
+- **Built on how languages are learned fastest.** Speaking is taught as whole phrases you can use
+  straight away. Most practice is recall, not recognition: you see the English, **say the Arabic out
+  loud**, then check and grade yourself. You **shadow** the voice (say it along with it, then
+  alone), **role-play** conversations by picking your replies, and older phrases are mixed into
+  every new test.
+- **Today's session** (about 20 minutes): your due reviews first, mixed from every lesson, then one
+  new contract. The review deck also has a **speaking drill**.
+- **Pronunciation.** Phrases show how they're said, and **Say it with me (3x)** plays one three
+  times for you to say along. The game's voices read Arabic the formal way, so where Egyptian
+  differs, trust the transliteration (ج is said g; ق is a catch, and the voice is given a spelling
+  that says it that way). Every letter has a tip on how to say it (with Spanish sounds where they help),
   every word shows how it's read, and **Letter by letter** breaks a word into its sounds.
 - **The voice.** The game reads Arabic aloud with its own text-to-speech (the same one accessibility
   addons use), through an Arabic voice installed in Windows. Volume, speed, mute and the voice are in
@@ -49,7 +59,8 @@ To update: **Fetch origin**, then **Pull origin**, then restart the game (or `/r
 
 Edit `tools/course.py`, then run `python3 tools/build_data.py` (needs `pip install uharfbuzz fonttools`)
 and `python3 tests/run.py` (needs `pip install lupa`). `python3 tools/preview.py` draws every page
-as a picture in `/tmp/sirr_preview`, without the game.
+as a picture in `/tmp/sirr_preview`, without the game. `python3 tools/export_phrases.py` writes
+every Egyptian phrase to a spreadsheet for a native speaker to check.
 
 ## Credits
 

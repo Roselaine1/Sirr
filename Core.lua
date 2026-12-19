@@ -66,9 +66,13 @@ for i, lesson in ipairs(ns.LESSONS) do
     ns.LESSON[lesson.id] = lesson
     for _, it in ipairs(lesson.items) do
         it.lesson = lesson.id
+        it.speak = lesson.speak
         if not ns.ITEMS[it.id] then ns.ITEMS[it.id] = it end
     end
 end
+
+-- What the voice reads for an item: Egyptian words with ق get a spelling with ء (said as a catch).
+function ns.Voice(it) return it.v or it.a end
 -- every word and phrase (not the letters), for the dictionary and wrong answers
 ns.WORDS = {}
 for _, lesson in ipairs(ns.LESSONS) do
@@ -80,6 +84,11 @@ end
 -- Arabic without its vowel marks (fatḥa, kasra, ḍamma, sukūn, shadda, tanwīn, dagger alif) and tatweel.
 function ns.Bare(s)
     return (s:gsub("\217[\139-\159]", ""):gsub("\217\176", ""):gsub("\217\128", ""))
+end
+
+-- A text for comparing answers: no vowel marks, punctuation or spaces (so "lā." and "lā" match).
+function ns.Key(s)
+    return (ns.Bare(s):gsub("\216[\140\155\159]", ""):gsub("[%p%s]", ""))
 end
 
 -- The letters of a text, one by one (UTF-8 characters, spaces left out).
@@ -128,6 +137,7 @@ end
 -- === THE REVIEW DECK ==================================================================
 -- Cards you get right come back later and later (1, 1, 2, 4, 8, 16, 32 days); a miss starts over.
 local INTERVALS = { 1, 1, 2, 4, 8, 16, 32 }
+ns.TODAY_REVIEWS = 20   -- reviews in "today's session" (about ten minutes), before the new contract
 
 function ns.AddToDeck(lesson)
     local tomorrow = ns.Today() + 1
