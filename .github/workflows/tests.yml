@@ -1,0 +1,33 @@
+name: Tests
+
+# Runs the addon's offline tests on GitHub's servers after every push (nothing runs on your
+# PC). A red X next to a commit on GitHub means something broke: don't pull that one until
+# it's fixed. The tests load the addon with the game's functions faked (tests/mocks.lua).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the Lua runner
+        run: pip install "lupa==2.8"
+
+      - name: Run the tests
+        run: |
+          out=$(python3 tests/run.py 2>&1) || { echo "$out" | tail -30; exit 1; }
+          if echo "$out" | grep -qE "FAILED|Error"; then echo "$out" | grep -E "FAILED|Error"; exit 1; fi
+          echo "$(echo "$out" | grep -cE '^ok') checks passed"

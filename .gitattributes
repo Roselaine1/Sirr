@@ -1,0 +1,14 @@
+*.toc text eol=crlf
+*.ttf binary
+*.tga binary
+*.png binary
+# The repository is the addon folder itself (clone it straight into AddOns\Sirr).
+# These are for developing it, so they stay out of the release zip:
+/CLAUDE.md export-ignore
+/README.md export-ignore
+/tests export-ignore
+/tools export-ignore
+/.github export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.luacheckrc export-ignore

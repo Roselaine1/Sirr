@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Sirr
+## Notes: Learn to read, write and say Arabic in WoW: Forever. Contracts from a fence teach the letters, words and short conversations, then test you; a review deck brings words back; a tracing pad for writing; the game's voice speaks it. Everything is on the minimap button.
+## Author: Rose Laine
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## SavedVariables: SirrDB
+## AddonCompartmentFunc: Sirr_OnCompartmentClick
+
+Data.lua
+Core.lua
+Speech.lua
+UI.lua
+Practice.lua
+Contracts.lua
+Review.lua
+Letters.lua
+Trace.lua
+Dictionary.lua
+Settings.lua
+Minimap.lua

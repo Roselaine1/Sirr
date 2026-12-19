@@ -1,0 +1,216 @@
+-- Sirr's offline tests: the course data, the font's baked words, every page, a whole contract,
+-- the review deck, the voice, the tracing pad and the dictionary. One line per check.
+local ns = ...
+local M = MOCK
+local failed = false
+local function ok(cond, what)
+    print((cond and "ok  " or "FAILED  ") .. what)
+    if not cond then failed = true end
+end
+
+M.Fire("ADDON_LOADED", "Sirr")
+ok(type(SirrDB) == "table" and SirrDB.xp == 0 and SirrDB.set.volume == 80, "saved progress starts empty, with default settings")
+ok(SirrMinimapButton and SirrMinimapButton:IsShown(), "the minimap button is there")
+
+-- === the course and the font ==========================================================
+ok(#ns.LETTERS == 28 and #ns.LESSONS == 31 and #ns.UNITS == 4, "28 letters, 31 contracts in 4 units")
+local function arabicLeft(s) return s:find("[\216-\219][\128-\191]") ~= nil end -- raw Arabic letters (U+0600-06FF)
+local function baked(s) return s:find("\238[\128-\191][\128-\191]") ~= nil or s:find("\239[\128-\163][\128-\191]") ~= nil end
+local bad = {}
+for _, L in ipairs(ns.LETTERS) do
+    for _, s in ipairs({ L.cs, L.ns, L.ws, L.tip, L.forms[1], L.forms[2], L.forms[3], L.forms[4] }) do
+        if arabicLeft(s) then bad[#bad + 1] = L.name end
+    end
+    if not baked(L.cs) then bad[#bad + 1] = L.name .. " not baked" end
+end
+for _, lesson in ipairs(ns.LESSONS) do
+    for _, p in ipairs(lesson.intro) do if arabicLeft(p) then bad[#bad + 1] = lesson.id .. " intro" end end
+    if arabicLeft(lesson.sub) then bad[#bad + 1] = lesson.id .. " sub" end
+    for _, it in ipairs(lesson.items) do
+        if it.s and (arabicLeft(it.s) or not baked(it.s)) then bad[#bad + 1] = it.id end
+        if it.a and not arabicLeft(it.a) then bad[#bad + 1] = it.id .. " lost its real spelling" end
+    end
+end
+ok(#bad == 0, "every Arabic text shown is baked into the font, and keeps its real spelling for speech " .. table.concat(bad, ", "))
+ok(ns.Bare("خَنْجَر") == "خنجر" and ns.Bare("الشَّمْس") == "الشمس", "vowel marks come off for comparing and spelling")
+ok(#ns.Chars("خنجر") == 4, "a word splits into its letters")
+local dagger = ns.ITEMS["W:خَنْجَر"]
+ok(dagger and ns.Contracts.Sounds(dagger):find("kh") and ns.Contracts.Sounds(dagger):find(" j"), "letter by letter: khanjar reads kh · n · j · r")
+
+-- === the voice ===========================================================================
+ok(not ns.Speech.CanSpeak() and ns.Speech.Say("بَاب") == false and #M.spoken == 0, "no voice: nothing is spoken, nothing breaks")
+local kinds = table.concat(ns.Practice.Kinds(dagger), ",")
+ok(not kinds:find("listen"), "no voice: no listening questions (" .. kinds .. ")")
+M.voices = { { voiceID = 1, name = "Microsoft Zira Desktop - English (United States)" }, { voiceID = 7, name = "Microsoft Naayf - Arabic (Saudi)" } }
+ok(ns.Speech.Voice() and ns.Speech.Voice().voiceID == 7, "the Arabic voice is picked by itself")
+ns.Speech.Say("بَاب")
+local last = M.spoken[#M.spoken]
+ok(last and last.id == 7 and last.text == "بَاب" and last.volume == 80 and last.rate == -3, "it speaks the real spelling, at the set volume and speed")
+ok(table.concat(ns.Practice.Kinds(dagger), ","):find("listen"), "with a voice: listening questions come up")
+SirrDB.set.mute = true
+ok(ns.Speech.Say("بَاب") == false, "muted: silent")
+SirrDB.set.mute = false
+
+-- === the book ============================================================================
+SirrMinimapButton:Click("LeftButton")
+ok(SirrBook and SirrBook:IsShown() and ns.Book.Current() == "contracts", "the minimap button opens the book at the contracts")
+ok(M.fontsSet[ns.FONT], "the book writes with the addon's own font")
+local texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("Contract 1 of 31", 1, true) and texts:find("Alif", 1, true), "the next contract is the first one")
+ok(SirrBook:GetScale() > 0 and SirrBook:GetScale() <= 1080 * 0.96 / 720 + 0.001, "the book fits the screen")
+
+-- === a whole contract ===================================================================
+local function answerRight()
+    local ex = ns.Practice.Current()
+    if ex.build then
+        local ui = ns.Practice.Frame()
+        local _ = ui
+        for want = 1, #ex.build.answer do
+            for i, slot in ipairs(ex.build.tiles) do
+                if slot == want then ns.Practice.Tile(i) end
+            end
+        end
+        ns.Practice.Check()
+    else
+        for i, o in ipairs(ex.opts) do if o.right then ns.Practice.Choose(i) end end
+    end
+end
+local function answerWrong()
+    local ex = ns.Practice.Current()
+    if ex.build then
+        for i = #ex.build.tiles, 1, -1 do ns.Practice.Tile(i) end
+        if #ex.build.tiles == 1 then ns.Practice.Tile(1) end
+        ns.Practice.Check()
+    else
+        for i, o in ipairs(ex.opts) do if not o.right then ns.Practice.Choose(i) break end end
+    end
+end
+
+ns.Book.Show("lesson", "s1")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("slides a note", 1, true) and texts:find("boat-shaped body", 1, true), "the contract opens with Zahra's note")
+local startTest = M.Button(SirrBook, "Start the test")
+ok(startTest, "a button starts the test")
+startTest:Click()
+local asked, wrongOnce, kindsSeen = 0, false, {}
+while ns.Practice.Current() and asked < 40 do
+    local ex = ns.Practice.Current()
+    kindsSeen[ex.kind] = true
+    if not wrongOnce then answerWrong(); wrongOnce = true else answerRight() end
+    ns.Practice.Next()
+    asked = asked + 1
+end
+ok(asked > 8 and asked < 40, "the test runs through its questions (" .. asked .. ", one missed and asked again)")
+ok(SirrDB.done.s1 and SirrDB.xp == 25, "the contract is fulfilled: +25 XP")
+local deck = 0
+for _ in pairs(SirrDB.srs) do deck = deck + 1 end
+ok(deck == 7, "its 4 letters and 3 words go into the review deck (" .. deck .. ")")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("Contract fulfilled", 1, true) and M.Button(SirrBook, "Next: Nūn and yāʾ"), "the end card offers the next contract")
+ok(SirrDB.streak.n == 1, "a day's streak starts")
+
+-- every contract's lesson page and test open, with and without a voice
+local errs = #M.errors
+for _, lesson in ipairs(ns.LESSONS) do
+    ns.Book.Show("lesson", lesson.id)
+    local q = ns.Contracts.Queue(lesson)
+    for _, ex in ipairs(q) do
+        if not ex.build then
+            local rights = 0
+            for _, o in ipairs(ex.opts) do if o.right then rights = rights + 1 end end
+            if rights ~= 1 or #ex.opts < 2 then M.errors[#M.errors + 1] = lesson.id .. " " .. ex.kind .. " has " .. rights .. " right answers" end
+        elseif #ex.build.tiles ~= #ex.build.answer then
+            M.errors[#M.errors + 1] = lesson.id .. " tiles"
+        end
+    end
+end
+ok(#M.errors == errs, "all 31 contracts open, and every question has exactly one right answer " .. table.concat(M.errors, "; ", errs + 1))
+
+-- === the review deck =======================================================================
+ns.Book.Show("review")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("cards in the deck", 1, true) and not M.Button(SirrBook, "Review 7"), "nothing due on the day you learn it")
+M.now = M.now + 86400 + 60
+ns.Book.Show("review")
+local go = M.Button(SirrBook, "Review 7 cards")
+ok(go, "the next day, all 7 are due")
+go:Click()
+local reviewed = 0
+while ns.Practice.Current() and reviewed < 20 do answerRight(); ns.Practice.Next(); reviewed = reviewed + 1 end
+ok(reviewed == 7 and #ns.Due() == 0 and SirrDB.xp == 25 + 28, "reviewed all 7: none due now, +4 XP each")
+local card = SirrDB.srs["L:ب"]
+ok(card and card.b == 1 and card.d == ns.Today() + 1, "a right card comes back later")
+ns.Reviewed("L:ب", false)
+ok(SirrDB.srs["L:ب"].b == 0, "a missed card starts over")
+
+-- === the alphabet ===========================================================================
+ns.Book.Show("letters")
+local before = #M.spoken
+local kha = M.Button(SirrBook, ns.LETTER["خ"].cs)
+ok(kha, "all 28 letters are on the page")
+kha:Click()
+ok(#M.spoken == before + 1 and M.spoken[#M.spoken].text == "خاء", "clicking a letter says its name")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("Scottish", 1, true) and texts:find("khanjar", 1, true) == nil or texts:find("dagger", 1, true), "and shows how to say it, with its example word")
+
+-- === the tracing pad ========================================================================
+ns.Book.Show("trace", "ب", 2)
+local pad = ns.Trace
+M.cursor = { 300, 300 }
+pad.Begin()
+for i = 1, 10 do M.cursor = { 300 + i * 12, 300 + i * 3 }; pad.Move() end
+pad.End()
+ok(pad.Strokes() == 1, "a stroke is drawn")
+pad.Begin(); M.cursor = { 500, 500 }; pad.Move(); pad.End()
+ok(pad.Strokes() == 2, "and another")
+pad.Undo()
+ok(pad.Strokes() == 1, "Undo takes back the last one")
+local xp = SirrDB.xp
+M.Button(SirrBook, "Next shape"):Click()
+ok(SirrDB.xp == xp + 3 and SirrDB.traced == 1, "a traced shape is worth 3 XP")
+
+-- === the dictionary ===========================================================================
+local found = ns.Dictionary.Find("kitab")
+local hasBook = false
+for _, it in ipairs(found) do if it.m == "book" then hasBook = true end end
+ok(hasBook, "searching kitab finds kitāb, book")
+ok(#ns.Dictionary.Find("dagger") >= 1 and #ns.Dictionary.Find("") == #ns.WORDS, "search by meaning; an empty search lists everything")
+ns.Book.Show("dictionary")
+SirrSearch:SetText("ab")
+SirrSearch.__scripts.OnTextChanged(SirrSearch)
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("father", 1, true), "typing in the box shows the matches")
+
+-- === settings ================================================================================
+ns.Book.Show("settings")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("Naayf", 1, true), "settings show the voice in use")
+M.Button(SirrBook, "Next voice") -- not shown until you've picked one
+M.Button(SirrBook, "Pick a voice"):Click()
+ok(SirrDB.set.voice == M.voices[1].name, "Pick a voice goes through the game's voices")
+M.Button(SirrBook, "Pick for me"):Click()
+ok(SirrDB.set.voice == nil and ns.Speech.Voice().voiceID == 7, "Pick for me goes back to the Arabic voice")
+M.Button(SirrBook, "Mute"):Click()
+ok(SirrDB.set.mute, "Mute")
+M.Button(SirrBook, "Unmute"):Click()
+M.Button(SirrBook, "Hide the minimap button"):Click()
+ok(SirrDB.set.minimap.hidden and not SirrMinimapButton:IsShown(), "the minimap button can be hidden")
+M.Button(SirrBook, "Show the minimap button"):Click()
+M.Button(SirrBook, "Start the course over"):Click()
+ok(M.popup == "SIRR_RESET", "starting over asks first")
+M.voices = {}
+ns.Book.Show("settings")
+texts = table.concat(M.Texts(SirrBook), "\n")
+ok(texts:find("Add voices", 1, true), "with no Arabic voice, settings say how to add one")
+
+-- === every tab ==================================================================================
+errs = #M.errors
+for _, key in ipairs({ "contracts", "review", "letters", "trace", "dictionary", "settings" }) do ns.Book.Show(key) end
+ns.Book.Toggle()
+ok(not SirrBook:IsShown(), "the book closes")
+Sirr_OnCompartmentClick(nil, "LeftButton")
+ok(SirrBook:IsShown(), "the AddOns menu entry opens it")
+SlashCmdList.SIRR("")
+ok(#M.errors == errs and #M.errors == 0, "no errors anywhere " .. table.concat(M.errors, " | "))
+
+return failed
