@@ -931,13 +931,16 @@ do
     phrase.wt, phrase.wta = { "a", "b" }, { "a", "b" }
     word.wt, word.wta = { "a", "b" }, { "a", "b" }
     for _, it in ipairs({ phrase, word }) do
+        -- (every field the answer-giving kinds need, so that they are really built)
+        it.ps, it.pa, it.pt, it.pm = "Quieres?", "Quieres?", "Quieres?", "Do you want it?"
+        it.fa, it.f = it.a .. " (formal)", it.a .. " (formal)"
         for _, kind in ipairs({ "say", "rev", "buildW" }) do
             local ex = ns.Practice.Make(it, kind)
             ok(ex and ex.pic == ns.Picture(it), "picture_kinds: " .. kind .. " carries the picture of " .. it.id)
         end
         for _, kind in ipairs({ "mean", "listen", "reply", "twin", "shadow" }) do
-            local _, ex = pcall(ns.Practice.Make, it, kind)   -- (reply and twin need fields these items lack)
-            ok(type(ex) ~= "table" or ex.pic == nil, "picture_kinds: " .. kind .. " never carries one (" .. it.id .. ")")
+            local ex = ns.Practice.Make(it, kind)
+            ok(type(ex) == "table" and ex.kind == kind and ex.pic == nil, "picture_kinds: " .. kind .. " is built and never carries one (" .. it.id .. ")")
         end
     end
     local sx = ns.Practice.Make(phrase, "say")
@@ -945,16 +948,26 @@ do
     ok(sx.ask:find("Say it out loud, then check.", 1, true) and sx.self and sx.reveal, "task_on_say: still self-graded, Check reveals")
     local nx = ns.Practice.Make(word, "say")
     ok(nx.english == word.m and nx.ask:find("out loud", 1, true) and not nx.ask:find(phrase.task, 1, true), "task_on_say: no task, the say card is as before")
+    local solo = { k = "P", id = "W:solo", a = "solo", s = "solo", t = "solo", m = "alone", task = "You are alone. Say so.", lesson = "x2", speak = true }
+    local sox = ns.Practice.Make(solo, "say")
+    ok(ns.Picture(solo) == nil and sox.pic == nil and sox.ask:find(solo.task, 1, true) and sox.english == nil, "task_on_say: a task without any picture still changes the say card")
+    local noPics = CopyDef(FAKE); noPics.id = "np"; noPics.pictures = nil
+    for _, l in ipairs(noPics.lessons) do l.scene = nil; for _, i in ipairs(l.items) do i.pic = nil end end
+    noPics.lessons[1].scene = "cafe"
+    local gotNp, whyNp = Sirr.RegisterLanguage(noPics)
+    ok(not gotNp and tostring(whyNp):find("picture", 1, true), "pictures_validated: a scene in a module with no pictures is refused " .. tostring(whyNp))
 
     ok(Sirr.RegisterLanguage(FAKE_B) or ns.LANG.yy, "no_pictures_module: Fake B registers without pictures")
     ns.SetLang("yy")
     local bad = false
     local b1 = ns.Lang().lessons[1].items[1]
-    for _, kind in ipairs({ "say", "rev", "mean", "listen", "shadow", "reply", "twin", "buildW" }) do
-        local _, ex = pcall(ns.Practice.Make, b1, kind)
-        if type(ex) == "table" and ex.pic ~= nil then bad = true end
+    local kinds = ns.Practice.Kinds(b1)
+    ok(#kinds > 0, "no_pictures_module: the item has kinds to play")
+    for _, kind in ipairs(kinds) do
+        local ex = ns.Practice.Make(b1, kind)
+        if type(ex) ~= "table" or ex.kind ~= kind or ex.pic ~= nil then bad = true end
     end
-    ok(not bad and ns.Picture(b1) == nil, "no_pictures_module: no picture anywhere, every kind still plays")
+    ok(not bad and ns.Picture(b1) == nil, "no_pictures_module: no picture anywhere, every kind that applies is built")
     ns.SetLang("xx")
 end
 

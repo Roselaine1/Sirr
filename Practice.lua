@@ -206,7 +206,7 @@ function P.Make(it, kind)
     else
         return nil
     end
-    if P.PIC_KINDS[ex.kind] and ns.CORE_KINDS[ex.kind] and not (own) then ex.pic = ns.Picture(it) end
+    if P.PIC_KINDS[ex.kind] then ex.pic = ns.Picture(it) end
     if ex.build then
         local order = {}
         for i = 1, #ex.build.answer do order[i] = i end
