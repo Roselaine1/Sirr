@@ -338,7 +338,7 @@ local function LessonPage(page, id)
     local y = U.Fit(title, 960) + 2
     local note = U.Text(c, 15, U.FADED)
     note:SetPoint("TOPLEFT", 0, -y)
-    note:SetText(FENCE .. " slides a note across the table:")
+    note:SetText(def.text.introBy)
     y = y + U.Height(note) + 6
     for _, para in ipairs(lesson.intro) do
         local p = U.TText(c, 19, U.INK)

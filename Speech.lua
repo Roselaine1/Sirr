@@ -23,6 +23,20 @@ local function Fits(v)
     return false
 end
 
+-- The first voice in the list whose name holds the language's first hint, else its second ...:
+-- the hints are in order of preference ("Mexico" before "Spanish"), whatever order Windows lists
+-- the voices in.
+local function ByHints(list)
+    local def = ns.Lang and ns.Lang()
+    for _, hint in ipairs(def and def.voice or {}) do
+        local h = string.lower(hint)
+        for _, v in ipairs(list) do
+            if string.lower(v.name or ""):find(h, 1, true) then return v end
+        end
+    end
+    return nil
+end
+
 -- The voice you picked for the current language (its name), or nil; and setting it (nil: pick for me).
 function Sp.Picked()
     local def = ns.Lang and ns.Lang()
@@ -33,15 +47,14 @@ function Sp.SetPicked(name)
     if def then ns.S().voices[def.id] = name end
 end
 
--- The voice that speaks: the one you picked for the language, else the first voice the game sees for it.
+-- The voice that speaks: the one you picked for the language, else the best fit by its hints.
 function Sp.Voice()
     local list = Sp.Voices()
     local want = Sp.Picked()
     if want then
         for _, v in ipairs(list) do if v.name == want then return v end end
     end
-    for _, v in ipairs(list) do if Fits(v) then return v end end
-    return nil
+    return ByHints(list)
 end
 
 -- Whether listening exercises make sense (a voice to speak, and not muted).

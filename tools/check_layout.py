@@ -428,17 +428,19 @@ def lang_pages(ck, game, H, lang, extra=None):
                 P.Hide()
                 break
 
-    # the end cards: a contract (next: the longest title), a role-play, a quick round, a review
+    # the end cards: a contract (next: the longest title; a course of one contract has no next,
+    # so that card is skipped), a role-play, a quick round, a review
     titled = longest(lessons[1:], lambda L: L.t)
-    before = lessons[[s(L.id) for L in lessons].index(s(titled.id)) - 1]
     p = ns.P()
-    for L in lessons:
-        if L == titled: break
-        p.done[L.id] = True
-    B.Show("lesson", before.id)
-    H.Click(G.SirrBook, "Start the test"); snap("contract test, first question")
-    H.Answer(True); B.Show("lesson", before.id); snap("lesson %s (test half done)" % s(before.id))
-    H.Click(G.SirrBook, "Continue the test"); H.Finish(); snap("end card: contract fulfilled")
+    if titled is not None:
+        before = lessons[[s(L.id) for L in lessons].index(s(titled.id)) - 1]
+        for L in lessons:
+            if L == titled: break
+            p.done[L.id] = True
+        B.Show("lesson", before.id)
+        H.Click(G.SirrBook, "Start the test"); snap("contract test, first question")
+        H.Answer(True); B.Show("lesson", before.id); snap("lesson %s (test half done)" % s(before.id))
+        H.Click(G.SirrBook, "Continue the test"); H.Finish(); snap("end card: contract fulfilled")
     talk = [L for L in lessons if any(it.ps for it in L["items"].values())]
     if talk:
         B.Show("lesson", talk[0].id)

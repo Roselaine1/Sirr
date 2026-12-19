@@ -186,10 +186,18 @@ ok(Sirr.RegisterLanguage(twinDef) and ns.LANG.tw.text.twin == "Escrito:", "a lan
 ns.SetLang("tw")
 ns.Book.Show("lesson", "x1")
 ok(Texts():find("Escrito:  FORMAL", 1, true) and not Texts():find("Written:", 1, true), "the phrase card uses the language's twin label")
+ok(Texts():find("A note about this contract:", 1, true) and not Texts():find("Zahra", 1, true), "the lesson page's intro line is the core's neutral one by default")
 local exR = ns.Practice.Make(ns.LANG.tw.items["W:hola"], "say"); StartOne(exR); ns.Practice.Reveal()
 ok(ShownSub():find("Escrito: FORMAL", 1, true), "the reveal line uses the language's twin label")
 ns.Practice.Hide()
 ns.SetLang("xx")
+local byDef = CopyDef(FAKE); byDef.id = "ib"; byDef.text = { introBy = "Ana's tip:" }
+ok(Sirr.RegisterLanguage(byDef) and ns.LANG.ib.text.introBy == "Ana's tip:", "a language sets its own intro line")
+ns.SetLang("ib"); ns.Book.Show("lesson", "x1")
+ok(Texts():find("Ana's tip:", 1, true) and not Texts():find("A note about this contract:", 1, true), "the lesson page uses the language's intro line")
+ns.SetLang("xx")
+local badBy = CopyDef(FAKE); badBy.id = "ic"; badBy.text = { introBy = 5 }
+ok(not Sirr.RegisterLanguage(badBy), "text.introBy must be text")
 local badNote = CopyDef(FAKE); badNote.id = "nn"; badNote.lessons[1].items[1].note = 5
 ok(not Sirr.RegisterLanguage(badNote), "a note must be text")
 local badTwin = CopyDef(FAKE); badTwin.id = "nt"; badTwin.text = { twin = 5 }
@@ -377,6 +385,14 @@ ok(ns.Book.Current() == "lesson" and M.Button(SirrBook, "Continue the test"), "r
 M.voices = { { voiceID = 1, name = "Microsoft Zira - English" }, { voiceID = 2, name = "Microsoft David - English" } }
 SirrDB.set.voices.xx = "Microsoft David - English"
 ok(ns.Speech.Voice().voiceID == 1, "a language without a pick uses its own voice hints (Fake B: Zira)")
+M.voices = { { voiceID = 1, name = "Microsoft David - English" }, { voiceID = 2, name = "Microsoft Zira - English" } }
+local hints = ns.LANG.yy.voice
+ns.LANG.yy.voice = { "Zira", "English" }
+ok(ns.Speech.Voice().voiceID == 2, "the language's voice hints are tried in order: the first hint that matches wins, wherever it is in the list")
+ns.LANG.yy.voice = { "Nobody", "English" }
+ok(ns.Speech.Voice().voiceID == 1, "a hint that matches nothing passes to the next")
+ns.LANG.yy.voice = hints
+M.voices = { { voiceID = 1, name = "Microsoft Zira - English" }, { voiceID = 2, name = "Microsoft David - English" } }
 ns.Speech.NextVoice()
 ok(SirrDB.set.voices.yy == "Microsoft Zira - English" and SirrDB.set.voices.xx == "Microsoft David - English", "picking a voice keeps it for this language only")
 ns.SetLang("xx")
