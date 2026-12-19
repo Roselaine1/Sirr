@@ -406,7 +406,7 @@ def lang_pages(ck, game, H, lang, extra=None):
     page = B.PageFrame("review")
     kinds = sorted(set([s(k) for k in P.KINDS.keys()] + ([s(k) for k in def_.kinds.keys()] if def_.kinds else [])))
     picks = [("long meaning", lambda it: it.m), ("long phrase", lambda it: it.s), ("long reading", lambda it: it.t),
-             ("long reply", lambda it: it.ps), ("long written", lambda it: it.f), ("long tiles", lambda it: it.wt and len(it.wt))]
+             ("long reply", lambda it: it.ps), ("long written", lambda it: it.f), ("long note", lambda it: it.note), ("long tiles", lambda it: it.wt and len(it.wt))]
     for kind in kinds:
         done = set()
         for label, key in picks:
@@ -467,6 +467,7 @@ def lang_pages(ck, game, H, lang, extra=None):
     # cards without a meaning); asked, checked, answered wrong; the end
     G.SirrBook.Hide(G.SirrBook)
     quizzed = [("long meaning", longest(words, lambda it: it.m)), ("long phrase", longest(words, lambda it: it.s))]
+    if longest(words, lambda it: it.note): quizzed.append(("long note", longest(words, lambda it: it.note)))
     other = [it for it in def_["items"].values() if not it.m]
     if other: quizzed.append(("no meaning", other[0]))
     for label, it in quizzed:
