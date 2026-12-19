@@ -11,6 +11,9 @@ reply.ps, reply.pa, reply.pt, reply.pm = "Quieres agua?", "Quieres agua?", "Quie
 local ask = W("Quieres agua?", "Do you want water?", "D")
 ask.sp = "b"
 
+local tired = W("cansada", "tired (a woman says)")
+tired.note = "A man says: cansado"
+
 FAKE = {
     id = "xx",
     name = "Fake A",
@@ -18,7 +21,7 @@ FAKE = {
     lessons = {
         { id = "x1", u = 1, t = "Hello and goodbye", sub = "the first words", speak = true,
           intro = { "Two words to start." },
-          items = { W("hola", "hello"), W("adios", "goodbye"), W("gracias", "thank you", "P") } },
+          items = { W("hola", "hello"), W("adios", "goodbye"), W("gracias", "thank you", "P"), tired } },
         { id = "x2", u = 1, t = "Water, please", sub = "a short talk", speak = true, who = "Ana",
           intro = { "Ana offers you water." },
           items = { W("si", "yes"), W("no", "no"), ask, reply } },

@@ -154,6 +154,14 @@ local function Stack(card, y, fs, width, gap)
     return y + U.Fit(fs, width) + (gap or 4)
 end
 
+-- The item's small print (its note), faded, under the meaning. -> y below it
+local function NoteLine(card, it, y, w)
+    if not it.note then return y end
+    local n = U.Text(card, 14, U.FADED, "CENTER"); n:SetWidth(w - 20)
+    n:SetText(it.note)
+    return Stack(card, y, n, w - 20, 6)
+end
+
 -- A phrase to say: big, how it's read, what it means, and its formal written twin. -> card, height
 local function PhraseCard(parent, it, w)
     local card = U.Card(parent, w, 200)
@@ -168,9 +176,10 @@ local function PhraseCard(parent, it, w)
     y = Stack(card, y, m, w - 20, 6)
     if it.f then
         local f = U.TText(card, 24, U.FADED, "CENTER"); f:SetWidth(w - 20)
-        f:SetText("Written:  " .. it.f)
+        f:SetText(ns.Lang().text.twin .. "  " .. it.f)
         y = Stack(card, y, f, w - 20, 6)
     end
+    y = NoteLine(card, it, y, w)
     local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMLEFT", 10, 8)
     local shadow = U.Button(card, "Say it with me (3x)", 170, 26, function() C.Shadow(it) end)
@@ -191,6 +200,7 @@ local function WordCard(parent, it, w)
     local y = Stack(card, 6, ar, w - 20, 2)
     y = Stack(card, y, tr, w - 20)
     y = Stack(card, y, m, w - 20, 6)
+    y = NoteLine(card, it, y, w)
     local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMLEFT", 10, 8)
     -- how it's spelt, letter by letter, when the language can say (Arabic: "خ kh · ن n · ج j · ر r")

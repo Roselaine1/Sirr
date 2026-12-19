@@ -29,7 +29,7 @@ ok(Sirr and Sirr.RegisterLanguage, "the core offers RegisterLanguage")
 local okReg = Sirr.RegisterLanguage(FAKE)               -- from fake_lang.lua
 local XX = ns.LANG.xx
 ok(okReg and XX and XX.items["W:hola"], "a valid language registers and is indexed")
-ok(XX.lesson.x2.i == 2 and XX.items["W:no"].lesson == "x2" and #XX.words == 8
+ok(XX.lesson.x2.i == 2 and XX.items["W:no"].lesson == "x2" and #XX.words == 9
     and XX.items["W:hola"].speak and not XX.items["W:agua"].speak, "its lessons and items are numbered and linked")
 local bad = CopyDef(FAKE); bad.id = "yb"; bad.lessons[1].items[1].m = nil
 local okBad, why = Sirr.RegisterLanguage(bad)
@@ -166,6 +166,36 @@ ns.Practice.Start(SirrBook, { wrong }, { onDone = function() end })
 for i, o in ipairs(wrong.opts) do if not o.right then ns.Practice.Choose(i) break end end
 ok(Texts():find("Answer: hola", 1, true), "a wrong answer shows the core's answer line")
 ns.Practice.Hide()
+-- === notes (small print) and the twin line's label ===========================================
+local function StartOne(ex) ns.Practice.Start(SirrBook, { ex }, { onDone = function() end }) end
+local function ShownSub() return Texts() end
+ns.Book.Show("lesson", "x1")
+ok(Texts():find("A man says: cansado", 1, true), "a phrase card shows its note in small print")
+ok(not Texts():find("Written:", 1, true), "no 'Written:' line for an item without a twin")
+local exT = ns.Practice.Make(XX.items["W:cansada"], "say"); StartOne(exT); ns.Practice.Reveal()
+ok(ShownSub():find("A man says: cansado", 1, true), "the note shows after Check too")
+ns.Practice.Hide()
+local exW = ns.Practice.Make(XX.items["W:cansada"], "mean"); StartOne(exW)
+for i, o in ipairs(exW.opts) do if not o.right then ns.Practice.Choose(i) break end end
+ok(ShownSub():find("A man says: cansado", 1, true) and ShownSub():find("Answer: cansada", 1, true), "a wrong answer adds the note on its own line")
+ns.Practice.Hide()
+ok(XX.text.twin == "Written:" and XX.text.twinAsk:find("formal, written", 1, true), "the core defaults for the twin label and question")
+local twinDef = CopyDef(FAKE); twinDef.id = "tw"; twinDef.text = { twin = "Escrito:", twinAsk = "Cual es la forma escrita?" }
+twinDef.lessons[1].items[1].f = "FORMAL"; twinDef.lessons[1].items[1].fa = "FORMAL"
+ok(Sirr.RegisterLanguage(twinDef) and ns.LANG.tw.text.twin == "Escrito:", "a language sets its own twin label")
+ns.SetLang("tw")
+ns.Book.Show("lesson", "x1")
+ok(Texts():find("Escrito:  FORMAL", 1, true) and not Texts():find("Written:", 1, true), "the phrase card uses the language's twin label")
+local exR = ns.Practice.Make(ns.LANG.tw.items["W:hola"], "say"); StartOne(exR); ns.Practice.Reveal()
+ok(ShownSub():find("Escrito: FORMAL", 1, true), "the reveal line uses the language's twin label")
+ns.Practice.Hide()
+ns.SetLang("xx")
+local badNote = CopyDef(FAKE); badNote.id = "nn"; badNote.lessons[1].items[1].note = 5
+ok(not Sirr.RegisterLanguage(badNote), "a note must be text")
+local badTwin = CopyDef(FAKE); badTwin.id = "nt"; badTwin.text = { twin = 5 }
+ok(not Sirr.RegisterLanguage(badTwin), "text.twin must be text")
+badTwin = CopyDef(FAKE); badTwin.id = "nu"; badTwin.text = { twinAsk = {} }
+ok(not Sirr.RegisterLanguage(badTwin), "text.twinAsk must be text")
 ns.Book.Show("lesson", "x2")
 ok(M.Button(SirrBook, "Role-play: you answer Ana"), "a plain language's conversation can be role-played")
 for _, key in ipairs({ "contracts", "review", "dictionary", "settings" }) do ns.Book.Show(key) end
@@ -321,7 +351,7 @@ SeedDeck({ known = 29, unsure = 11 }); MarkDone({ all_but = 3 })
 ns.Book.Show("home")
 ok(not ns.Ready().ready and Texts():find("Not yet: 72% of your deck", 1, true), "the percentage is rounded down (72.5% shows 72%), so it never says 75% when not ready")
 local rx = ns.Ready("xx")
-ok(rx.left == 2 and rx.deck == 3 and not rx.ready, "readiness by language id (Fake A: " .. rx.left .. " left, " .. rx.deck .. " cards)")
+ok(rx.left == 2 and rx.deck == 4 and not rx.ready, "readiness by language id (Fake A: " .. rx.left .. " left, " .. rx.deck .. " cards)")
 SeedDeck({}); ResetCore()
 ok(not ns.Ready().ready and ns.Ready().deck == 0 and ns.Ready().left == 6, "an empty deck is never ready")
 -- resume
@@ -497,6 +527,26 @@ local function ShowKind(kind)
         ShowQuiz("yy")
         if Q.Current() and Q.Current().kind == kind then return Q.Current() end
     end
+end
+-- a pop quiz card shows the note after Check, and under a wrong answer
+do
+    local found
+    local keep = ns.P("xx").srs
+    ns.P("xx").srs = {}
+    ns.WithLang("xx", ns.AddItem, "W:cansada")
+    for _ = 1, 400 do
+        ShowQuiz("xx")
+        local c = Q.Current()
+        if c and c.it.id == "W:cansada" and c.reveal then found = c break end
+    end
+    if found then
+        M.Button(SirrPopQuiz, "Check"):Click()
+        ok(QuizTexts():find("A man says: cansado", 1, true), "a pop quiz shows the note after Check")
+    else
+        ok(false, "a pop quiz shows the note after Check (no card found)")
+    end
+    ns.P("xx").srs = keep
+    ShowQuiz("yy")
 end
 local spoken = #M.spoken
 local said = {}

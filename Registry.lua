@@ -19,7 +19,12 @@
 --   glyph(lesson or nil) -> shown text     the big picture on the contracts page (nil: all done)
 --   spell(it) -> text                      "Letter by letter" on a word card
 --   tabs = { { key, label, fill(page, ...), order } }   book pages shown while it's current
---   text = { mark, tagline, spoken, done, speakNote, voiceHelp, sample }   lines for the book
+--   text = { mark, tagline, spoken, done, speakNote, voiceHelp, sample, twin, twinAsk }
+--                             lines for the book; twin is the label before a phrase's formal written
+--                             twin ("Written:", the core's default) and twinAsk the question that
+--                             asks for it (the twin kind is offered only for items with fa)
+-- An item may carry note = "A man says: cansado" (plain Latin text): small print under its meaning
+-- on phrase and word cards, after Check, and under a wrong answer.
 -- A font that won't load (a missing file) falls back to Sirr's own text font (UI.lua, U.Target).
 --
 -- Modules are their own addons (Sirr_Arabic, ...) with their own ns, and reach the core only
@@ -79,6 +84,7 @@ local function Check(def)
             if type(it) ~= "table" then return at .. ": not an item" end
             if not IsText(it.k) then return at .. ": no kind" end
             if not IsText(it.id) then return at .. ": no id" end
+            if it.note ~= nil and not IsText(it.note) then return at .. ": the note must be text" end
             if it.k == "L" then
                 -- a letter of the alphabet: the language draws it from its character
                 if not IsText(it.c) then return at .. ": no letter" end
@@ -95,8 +101,11 @@ end
 -- fails falls back to "mean", so a module "mean" would fall back to itself for ever).
 ns.CORE_KINDS = { mean = true, rev = true, listen = true, say = true, shadow = true, reply = true, twin = true, buildW = true }
 
+ns.TWIN_LABEL = "Written:"
+ns.TWIN_ASK = "That's how people say it. Which is the formal, written way?"
+
 local HOOKS = { "feedback", "onAnswer", "sections", "key", "glyph", "spell" }
-local TEXTS = { "mark", "tagline", "spoken", "done", "speakNote", "voiceHelp", "sample" }
+local TEXTS = { "mark", "tagline", "spoken", "done", "speakNote", "voiceHelp", "sample", "twin", "twinAsk" }
 
 -- The optional parts: fonts, voices, hooks, kinds, tabs and texts.
 local function CheckExtras(def)
@@ -151,6 +160,10 @@ local function Guard(def)
     end
     for _, t in ipairs(def.tabs or {}) do t.fill = ns.Safe(t.fill); t.order = t.order or 45 end
     def.text = def.text or {}
+    -- the twin line's label and question: the language's own, else the core's (a phrase's formal
+    -- written way, item field fa / f)
+    def.text.twin = def.text.twin or ns.TWIN_LABEL
+    def.text.twinAsk = def.text.twinAsk or ns.TWIN_ASK
 end
 
 -- === INDEXING ==========================================================================

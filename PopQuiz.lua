@@ -243,6 +243,7 @@ local function Build()
     -- Check shows the answer (said aloud) and you grade yourself; or four choices
     card.shown = Text(22, U.INK, "CENTER")
     card.shownSub = Text(12, U.WINE, "CENTER")
+    card.shownNote = Text(11, U.FADED, "CENTER")
     card.check = U.Button(card, "Check", 120, 28, Within(function() Reveal() end), "main", 15)
     card.yes = U.Button(card, "", 150, 28, Within(function() Answer(true) end), "main", 14)
     card.no = U.Button(card, "", 150, 28, Within(function() Answer(false) end), "plain", 14)
@@ -300,7 +301,8 @@ local function Flow()
     Put(card.result, card.result:IsShown() and TextRow(card.result) or 0)
     Put(card.hear, card.hear:GetHeight())
     Put(card.shown, card.shown:IsShown() and TextRow(card.shown) or 0, 2)
-    Put(card.shownSub, card.shownSub:IsShown() and TextRow(card.shownSub) or 0)
+    Put(card.shownSub, card.shownSub:IsShown() and TextRow(card.shownSub) or 0, card.shownNote:IsShown() and 2 or 6)
+    Put(card.shownNote, card.shownNote:IsShown() and TextRow(card.shownNote) or 0)
     Put(card.check, card.check:GetHeight(), 8)
     Put(card.done, card.done:GetHeight(), 8)
     if card.yes:IsShown() then
@@ -319,7 +321,7 @@ local function Flow()
 end
 
 local function HideAll()
-    for _, r in ipairs({ card.big, card.english, card.sub, card.shown, card.shownSub, card.score, card.result }) do r:Hide() end
+    for _, r in ipairs({ card.big, card.english, card.sub, card.shown, card.shownSub, card.shownNote, card.score, card.result }) do r:Hide() end
     for _, b in ipairs(card.opts) do b:Hide() end
     for _, b in ipairs({ card.hear, card.check, card.yes, card.no, card.next, card.done }) do b:Hide() end
     card.feedback:SetText("")
@@ -386,6 +388,7 @@ Reveal = function()
     card.check:Hide()
     card.shown:SetText(it.s); card.shown:Show()
     card.shownSub:SetText(it.t or ""); card.shownSub:Show()
+    if it.note then card.shownNote:SetText(it.note); card.shownNote:Show() end
     ex.say = ns.Voice(it)
     card.hear:SetLabel("Play again"); card.hear:Show()
     card.yes:SetLabel("I said it right"); card.no:SetLabel("Not yet")
@@ -427,6 +430,7 @@ Answer = function(what)
         local own = def.feedback and def.feedback(it, right)
         card.feedback:SetText(type(own) == "string" and own or ex.self and "It comes back tomorrow."
             or ("Answer: %s  ·  %s"):format(it.s or "", it.m or ""))
+        if it.note then card.feedback:SetText(card.feedback:GetText() .. "\n" .. it.note) end
         card.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
     -- (you pressed a choice: the right answer is said)

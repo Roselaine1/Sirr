@@ -137,7 +137,7 @@ KINDS.reply = function(it, ex, def)
     end
 end
 KINDS.twin = function(it, ex)
-    ex.ask = "That's how people say it. Which is the formal, written way?"
+    ex.ask = ns.Lang().text.twinAsk
     ex.big, ex.size = it.s, 44
     ex.sub = it.t .. "  ·  " .. it.m
     ex.hear = ns.Voice(it)
@@ -233,6 +233,7 @@ local function Build(parent)
     ui.sub = U.Text(ui, 18, U.FADED, "CENTER"); ui.sub:SetWidth(TW)
     ui.shown = U.Text(ui, 40, U.INK, "CENTER"); ui.shown:SetWidth(TW)
     ui.shownSub = U.Text(ui, 18, U.WINE, "CENTER"); ui.shownSub:SetWidth(TW)
+    ui.shownNote = U.Text(ui, 14, U.FADED, "CENTER"); ui.shownNote:SetWidth(TW)
     ui.reveal = U.Button(ui, "Check", 180, 40, function() P.Reveal() end, "main", 18)
     ui.yes = U.Button(ui, "", 230, 44, function() P.Grade(true) end, "main", 18)
     ui.no = U.Button(ui, "", 230, 44, function() P.Grade(false) end, "plain", 18)
@@ -314,7 +315,8 @@ local function Flow()
     end
     Put(ui.hear, ui.hear:GetHeight(), 12)
     Put(ui.shown, TextRow(ui.shown), 2)
-    Put(ui.shownSub, TextRow(ui.shownSub), 12)
+    Put(ui.shownSub, TextRow(ui.shownSub), ui.shownNote:IsShown() and 4 or 12)
+    Put(ui.shownNote, ui.shownNote:IsShown() and U.Fit(ui.shownNote, TW) or 0, 12)
     Put(ui.reveal, ui.reveal:GetHeight(), 12)
     if ui.yes:IsShown() then
         ui.yes:ClearAllPoints(); ui.yes:SetPoint("TOPRIGHT", ui, "TOP", -10, -y)
@@ -342,7 +344,7 @@ local function Flow()
 end
 
 local function HideAll()
-    for _, r in ipairs({ ui.big, ui.english, ui.answer, ui.answerLine, ui.score, ui.result, ui.sub, ui.shown, ui.shownSub }) do r:Hide() end
+    for _, r in ipairs({ ui.big, ui.english, ui.answer, ui.answerLine, ui.score, ui.result, ui.sub, ui.shown, ui.shownSub, ui.shownNote }) do r:Hide() end
     for _, b in ipairs(ui.opts) do b:Hide() end
     for _, b in ipairs(ui.tiles) do b:Hide() end
     for _, b in ipairs({ ui.hear, ui.undo, ui.check, ui.continue, ui.done1, ui.done2, ui.reveal, ui.yes, ui.no }) do b:Hide() end
@@ -429,6 +431,7 @@ local function Finish(right)
         local own = def and def.feedback and def.feedback(it, right)
         ui.feedback:SetText(type(own) == "string" and own or ex.self and "It comes back again in this round, and tomorrow."
             or ("Answer: %s  ·  %s  ·  %s"):format(it.s or "", it.t or "", it.m or ""))
+        if it.note then ui.feedback:SetText(ui.feedback:GetText() .. "\n" .. it.note) end
         ui.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
     -- (at the bottom, beside Continue; higher up only if it would reach what's above it)
@@ -462,7 +465,8 @@ function P.Reveal()
     local it = ex.it
     ui.reveal:Hide()
     ui.shown:SetText(it.s); ui.shown:Show()
-    ui.shownSub:SetText(it.f and (it.t .. "     Written: " .. it.f) or it.t); ui.shownSub:Show()
+    ui.shownSub:SetText(it.f and (it.t .. "     " .. ns.Lang().text.twin .. " " .. it.f) or it.t); ui.shownSub:Show()
+    if it.note then ui.shownNote:SetText(it.note); ui.shownNote:Show() end
     ex.say = ns.Voice(it)
     ui.hear:SetLabel("Play again")
     ui.hear:Show()
