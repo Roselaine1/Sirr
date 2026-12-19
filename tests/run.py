@@ -13,6 +13,10 @@ toc = open(os.path.join(ADDON, "Sirr_Forever.toc"), encoding="utf-8").read()
 files = [l.strip() for l in toc.splitlines() if l.strip().endswith(".lua") and not l.startswith("#")]
 
 lua = LuaRuntime(unpack_returned_tuples=True)
+# Lua's print and Python's print share one output: both write whole lines at once, so on
+# GitHub's servers (other buffer sizes) a line is never split by the other's output.
+sys.stdout.reconfigure(line_buffering=True)
+lua.execute('io.stdout:setvbuf("line")')
 load = lua.eval("function(src, name) local f, e = loadstring(src, '@' .. name); if not f then error(e) end; return f end")
 load(open(os.path.join(HERE, "mocks.lua"), encoding="utf-8").read(), "mocks.lua")()
 lua.globals().MOCK.addonDirs.Sirr = ADDON
