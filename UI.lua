@@ -152,7 +152,8 @@ ns.Book = B
 local W, H = 1040, 720
 local book, content
 local pages, tabs = {}, {}
-local current
+local current, currentArgs
+local switch = {}   -- the header's language buttons, by language id
 
 -- The size on screen: readable at any resolution (a 4K TV included), never bigger than it.
 local function Fit()
@@ -183,6 +184,7 @@ function B.HasPage(key) return Page(key) ~= nil end
 
 local function Header()
     local h = CreateFrame("Frame", nil, book)
+    book.head = h
     h:SetPoint("TOPLEFT", 0, 0)
     h:SetPoint("TOPRIGHT", 0, 0)
     h:SetHeight(96)
@@ -211,8 +213,35 @@ local function Header()
     close:SetPoint("TOPRIGHT", -14, -14)
 end
 
+-- The language switch: a button for each language, the current one on paper. A language that
+-- registers after the book was made gets its button the next time the header is drawn.
+local function Switch()
+    for _, b in pairs(switch) do b:Hide() end
+    local cur, prev = ns.Lang(), nil
+    for _, def in ipairs(ns.Langs) do
+        local b = switch[def.id]
+        if not b then
+            local id = def.id
+            b = U.Button(book.head, def.name, 100, 28, function() if ns.Lang() and ns.Lang().id ~= id then ns.SetLang(id) end end, "tab", 16)
+            switch[id] = b
+        end
+        b:SetLabel(def.name)
+        b:SetWidth(math.max(90, math.min(200, (b.text:GetStringWidth() or 60) + 28)))
+        b:ClearAllPoints()
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", book.mark, "RIGHT", 26, 0) end
+        local on = def == cur
+        b.bg:SetVertexColor(on and U.PAPER[1] or 0.22, on and U.PAPER[2] or 0.14, on and U.PAPER[3] or 0.14, 1)
+        U.SetBorderColor(b, on and U.GOLD or { 0.42, 0.32, 0.19 }, on and 1 or 0.8)
+        local c = on and U.INK or { 0.80, 0.72, 0.56 }
+        b.text:SetTextColor(c[1], c[2], c[3])
+        b:Show()
+        prev = b
+    end
+end
+
 function B.UpdateHeader()
     if not book then return end
+    Switch()
     local def = ns.Lang()
     U.Target(book.mark)
     book.mark:SetText(def and def.text.mark or "")
@@ -237,6 +266,8 @@ local function Tabs()
     end
     table.sort(list, function(a, b) return a.order < b.order end)
     for _, t in pairs(tabs) do t:Hide() end
+    -- as wide as fits: 150 each, narrower when a language brings more tabs
+    local step = math.min(156, math.floor((W - 40) / math.max(1, #list)))
     local x = 20
     for _, p in ipairs(list) do
         local t = tabs[p.key]
@@ -246,10 +277,11 @@ local function Tabs()
             tabs[key] = t
         end
         t:SetLabel(p.label)
+        t:SetWidth(step - 6)
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", x, -100)
         t:Show()
-        x = x + 156
+        x = x + step
     end
     for key, t in pairs(tabs) do
         local on = key == current or (key == "contracts" and (current == "lesson" or current == "practice"))
@@ -308,7 +340,7 @@ function B.Show(key, ...)
     if not p then return end
     local f = FrameOf(p)
     for _, other in ipairs(frames) do if other ~= f then other:Hide() end end
-    current = key
+    current, currentArgs = key, key == "lesson" and { ... } or nil
     f:Show()
     p.fill(f, ...)
     if not book:IsShown() then book:Show() end
@@ -316,9 +348,16 @@ function B.Show(key, ...)
     B.UpdateHeader()
 end
 
-function B.Open(key) B.Show(key or "contracts") end
+-- Opens at Home, or where you were (a lesson page again, with its test's bookmark).
+function B.Open(key) B.Show(key or "home") end
 function B.Toggle()
-    if book and book:IsShown() then book:Hide() else B.Open(current == "lesson" and "contracts" or current or "contracts") end
+    if book and book:IsShown() then
+        book:Hide()
+    elseif current == "lesson" and currentArgs then
+        B.Show("lesson", unpack(currentArgs))
+    else
+        B.Open(current)
+    end
 end
 function B.IsOpen() return book and book:IsShown() or false end
 function B.Current() return current end
@@ -347,9 +386,15 @@ ns.Listen("LANG", function()
     if not book then return end
     if not B.HasPage(current) then current = nil end
     if book:IsShown() then
-        B.Show(current and current ~= "lesson" and current or "contracts")
+        B.Show(not current and "home" or current ~= "lesson" and current or "contracts")
     else
         Tabs()
     end
 end)
 ns.Listen("XP", function() B.UpdateHeader() end)
+
+-- Combat: the book gets out of the way (a contract test keeps its bookmark). It stays shut after;
+-- the minimap button opens it again where you were.
+ns.On("PLAYER_REGEN_DISABLED", function()
+    if book and book:IsShown() then book:Hide() end
+end)

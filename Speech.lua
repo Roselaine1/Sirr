@@ -1,7 +1,7 @@
 -- Sirr — the voice: the game's own text-to-speech (the same one accessibility addons use),
 -- speaking through a voice installed in Windows. Each language names the voices that speak it
 -- (def.voice: parts of their names); the settings show which voices the game sees and let you
--- pick one. Volume, speed and mute are in the settings too.
+-- pick one for each language (SirrDB.set.voices[id]). Volume, speed and mute are in the settings too.
 
 local _, ns = ...
 local Sp = {}
@@ -23,10 +23,20 @@ local function Fits(v)
     return false
 end
 
--- The voice that speaks: the one you picked, else the first voice the game sees for the language.
+-- The voice you picked for the current language (its name), or nil; and setting it (nil: pick for me).
+function Sp.Picked()
+    local def = ns.Lang and ns.Lang()
+    return def and ns.S().voices[def.id] or nil
+end
+function Sp.SetPicked(name)
+    local def = ns.Lang and ns.Lang()
+    if def then ns.S().voices[def.id] = name end
+end
+
+-- The voice that speaks: the one you picked for the language, else the first voice the game sees for it.
 function Sp.Voice()
     local list = Sp.Voices()
-    local want = ns.S().voice
+    local want = Sp.Picked()
     if want then
         for _, v in ipairs(list) do if v.name == want then return v end end
     end
@@ -70,11 +80,11 @@ end
 
 -- The next voice in the game's list (the settings' button), or back to "pick for me".
 function Sp.NextVoice()
-    local list, s = Sp.Voices(), ns.S()
-    if #list == 0 then s.voice = nil return end
+    local list, picked = Sp.Voices(), Sp.Picked()
+    if #list == 0 then Sp.SetPicked(nil) return end
     local at = 0
-    for i, v in ipairs(list) do if v.name == s.voice then at = i end end
-    if at >= #list then s.voice = nil else s.voice = list[at + 1].name end
+    for i, v in ipairs(list) do if v.name == picked then at = i end end
+    Sp.SetPicked(at < #list and list[at + 1].name or nil)
 end
 
 -- What to tell you about the voice, for the settings and the book's header.

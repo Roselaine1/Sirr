@@ -14,6 +14,7 @@ UI.lua
 Practice.lua
 Contracts.lua
 Review.lua
+Home.lua
 Dictionary.lua
 Settings.lua
 Minimap.lua

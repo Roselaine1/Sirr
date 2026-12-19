@@ -19,10 +19,13 @@ Install Sirr and at least one language. With no language installed, the book say
   practice is recall, not recognition: you see the English, **say it out loud**, then check and
   grade yourself. You **shadow** the voice, **role-play** conversations by picking your replies,
   and older phrases are mixed into every new test.
-- **Today's session** (about 20 minutes): your due reviews first, then one new contract. The review
-  deck also has a **speaking drill**.
+- **Home** is where the book opens: a **quick round** (8 cards, about 2 minutes: your due reviews
+  first, then the next contract's new phrases) and a **speaking drill**, a note that says when you're
+  ready for the next set of lessons, and your next and latest contracts. A **language switch** in
+  the header changes language. Each answer counts as you give it, a contract test closed halfway
+  carries on where it stopped, and the book gets out of the way when combat starts.
 - **The voice.** The game reads the language aloud with its own text-to-speech, through a Windows
-  voice for that language. Volume, speed, mute and the voice are in Settings. Without a voice the
+  voice for that language. Volume, speed, mute and the voice (picked for each language) are in Settings. Without a voice the
   course still works; listening questions just don't come up.
 - **Review deck.** Cards you get right come back later and later (1, 1, 2, 4, 8, 16, 32 days);
   cards you miss come back the next day.

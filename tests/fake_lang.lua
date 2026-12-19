@@ -1,5 +1,8 @@
--- A tiny made-up language for the core's tests: English to plain Latin text (no baked glyphs,
--- so each item's shown text `s` is its real text `a`). 2 units, 3 lessons, 8 items, one dialogue.
+-- Two made-up languages for the core's tests: English to plain Latin text (no baked glyphs, so each
+-- item's shown text `s` is its real text `a`).
+-- FAKE ("Fake A", id xx): 2 units, 3 lessons, 8 items, one dialogue.
+-- FAKE_B ("Fake B", id yy): 6 lessons of 8 items (the first one spoken), enough for a deck of 40,
+-- and a voice hint ("Zira"). Lesson ids are per language, so its lessons are x1 to x6 too.
 local function W(a, m, k) return { k = k or "W", id = "W:" .. a, a = a, s = a, t = a, m = m } end
 
 local reply = W("Si, gracias.", "Yes, thanks.", "D")
@@ -10,7 +13,7 @@ ask.sp = "b"
 
 FAKE = {
     id = "xx",
-    name = "Fakish",
+    name = "Fake A",
     units = { "Speak: Fakish", "Read: Fakish" },
     lessons = {
         { id = "x1", u = 1, t = "Hello and goodbye", sub = "the first words", speak = true,
@@ -23,3 +26,15 @@ FAKE = {
           items = { W("agua", "water") } },
     },
 }
+
+local lessons = {}
+for l = 1, 6 do
+    local items = {}
+    for i = 1, 8 do
+        local n = (l - 1) * 8 + i
+        items[i] = { k = l == 1 and "P" or "W", id = "B:" .. n, a = "bword" .. n, s = "bword" .. n, t = "bword" .. n, m = "meaning " .. n }
+    end
+    lessons[l] = { id = "x" .. l, u = 1, t = "Fake B lesson " .. l, sub = "eight words", speak = l == 1 or nil,
+        intro = { "Lesson " .. l .. "." }, items = items }
+end
+FAKE_B = { id = "yy", name = "Fake B", voice = { "Zira" }, units = { "Everything" }, lessons = lessons }

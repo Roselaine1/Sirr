@@ -1,15 +1,13 @@
 -- Sirr — the review deck. Everything from fulfilled contracts lands here. A card you get right
 -- comes back later and later (1, 1, 2, 4, 8, 16, 32 days); a card you miss comes back tomorrow.
 -- Extra practice runs any ten cards without touching the schedule; the speaking drill runs ten
--- phrases as say-it-aloud and shadowing exercises.
--- "Today's session" (from the contracts page): the due cards first, mixed together from every
--- lesson, then on to the next new contract.
+-- phrases as say-it-aloud and shadowing exercises (Home's Speaking drill opens it: "drill").
 
 local _, ns = ...
 local U = ns.UI
 local B = ns.Book
 
-local function Run(page, ids, scheduled, today, kinds)
+local function Run(page, ids, scheduled, kinds)
     if page.holder then page.holder:Hide() end
     local items = ns.Lang().items
     local list = {}
@@ -28,13 +26,6 @@ local function Run(page, ids, scheduled, today, kinds)
         end,
         onDone = function(right, total)
             ns.AddXP(gained)
-            local nextL = ns.NextLesson()
-            if today and nextL then
-                ns.Practice.End(page, ("%d / %d"):format(right, total),
-                    ("Reviews done  ·  +%d XP\nNow today's new contract."):format(gained),
-                    { "Next: " .. nextL.t, function() B.Show("lesson", nextL.id) end }, { "Stop for today", function() B.Show("contracts") end })
-                return
-            end
             ns.Practice.End(page, ("%d / %d"):format(right, total), ("Correct  ·  +%d XP"):format(gained),
                 { "Back to the deck", function() B.Show("review") end }, { "Contracts", function() B.Show("contracts") end })
         end,
@@ -47,15 +38,27 @@ local function SpeakKinds(it)
     return { "say" }
 end
 
+-- The deck's spoken phrases (for the speaking drill).
+local function Spoken()
+    local items, out = ns.Lang().items, {}
+    for id in pairs(ns.P().srs) do
+        local it = items[id]
+        if it and it.speak and it.m then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
+end
+
+local function Drill(page)
+    local spoken = Spoken()
+    Run(page, { unpack(ns.Shuffle(spoken), 1, math.min(10, #spoken)) }, false, SpeakKinds)
+end
+
+-- mode "drill": straight into the speaking drill (from Home), when the deck has phrases.
 local function Page(page, mode)
     if page.holder then page.holder:Hide() end
     ns.Practice.Hide()
-    if mode == "today" then
-        local due = ns.Due()
-        if #due > 0 then
-            return Run(page, { unpack(ns.Shuffle(due), 1, math.min(ns.TODAY_REVIEWS, #due)) }, true, true)
-        end
-    end
+    if mode == "drill" and #Spoken() > 0 then return Drill(page) end
     local h = CreateFrame("Frame", nil, page)
     h:SetAllPoints()
     page.holder = h
@@ -122,17 +125,9 @@ local function Page(page, mode)
         Run(page, { unpack(ns.Shuffle(all), 1, math.min(10, #all)) }, false)
     end, "plain", 18)
     extra:SetPoint("LEFT", go, "RIGHT", 14, 0)
-    local spoken = {}
-    for id in pairs(db.srs) do
-        local it = items[id]
-        if it and it.speak then spoken[#spoken + 1] = id end
-    end
-    table.sort(spoken)
-    local drill = U.Button(h, "Speaking drill (10)", 240, 42, function()
-        Run(page, { unpack(ns.Shuffle(spoken), 1, math.min(10, #spoken)) }, false, false, SpeakKinds)
-    end, "plain", 18)
+    local drill = U.Button(h, "Speaking drill (10)", 240, 42, function() Drill(page) end, "plain", 18)
     drill:SetPoint("LEFT", extra, "RIGHT", 14, 0)
-    drill:SetEnabled(#spoken > 0)
+    drill:SetEnabled(#Spoken() > 0)
     if #due == 0 then
         local come = U.Text(h, 16, U.FADED)
         come:SetPoint("TOPLEFT", go, "BOTTOMLEFT", 0, -12)

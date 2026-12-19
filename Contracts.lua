@@ -38,7 +38,7 @@ local function MapPage(page)
     glyph:SetPoint("TOP", 0, -200); glyph:SetWidth(310)
     local go = U.Button(hero, "", 240, 40, nil, "main", 18)
     go:SetPoint("BOTTOM", 0, 110)
-    local rev = U.Button(hero, "", 240, 34, function() B.Show("review", "today") end)
+    local rev = U.Button(hero, "", 240, 34, function() B.Show("review") end)
     rev:SetPoint("TOP", go, "BOTTOM", 0, -10)
     if nextL then
         who:SetText(("Contract %d of %d  ·  from %s, the fence"):format(nextL.i, #def.lessons, FENCE))
@@ -51,10 +51,8 @@ local function MapPage(page)
             glyph:SetText(nextL.items[1].s or "")
             U.Target(glyph, 54)
         end
-        go:SetLabel(not next(db.done) and "Start the course" or due > 0 and "Today's session" or "Take the contract")
-        go:SetScript("OnClick", function()
-            if due > 0 then B.Show("review", "today") else B.Show("lesson", nextL.id) end
-        end)
+        go:SetLabel(db.resume[nextL.id] and "Continue the contract" or not next(db.done) and "Start the course" or "Take the contract")
+        go:SetScript("OnClick", function() B.Show("lesson", nextL.id) end)
     else
         who:SetText("Every contract fulfilled")
         title:SetText(def.text.done or "You've finished the course.")
@@ -64,10 +62,10 @@ local function MapPage(page)
         go:SetLabel("Review the deck")
         go:SetScript("OnClick", function() B.Show("review") end)
     end
-    rev:SetLabel(due > 0 and ("Today's reviews: " .. math.min(due, ns.TODAY_REVIEWS)) or "Review deck")
+    rev:SetLabel(due > 0 and ("Review: " .. due .. " due") or "Review deck")
     local plan = U.Text(hero, 14, U.FADED, "CENTER")
     plan:SetPoint("BOTTOM", 0, 14); plan:SetWidth(300)
-    plan:SetText("About 20 minutes a day: your reviews first, then one new contract.")
+    plan:SetText("About 20 minutes a day: a quick round or your reviews first, then one new contract.")
 
     -- every contract, by unit, on the right (scrolls)
     local sc = U.Scroll(h)
@@ -110,7 +108,8 @@ local function MapPage(page)
                 b.text:SetText(("Contract %d:  %s"):format(L.i, L.t))
                 local s = U.Text(b, 14, state == "done" and U.OK or state == "next" and U.WINE or U.FADED)
                 s:SetPoint("BOTTOMLEFT", 10, 8)
-                s:SetText(state == "done" and "Fulfilled  ·  replay" or state == "next" and "Up next" or "Not started")
+                local half = db.resume[L.id] and "Half done  ·  continue"
+                s:SetText(half or state == "done" and "Fulfilled  ·  replay" or state == "next" and "Up next" or "Not started")
                 if state == "next" then U.SetBorderColor(b, U.WINE, 1) end
                 col = col + 1
                 if col == 2 then col = 0; y = y + 72 end
@@ -340,12 +339,24 @@ local function LessonPage(page, id)
     end
     sc:SetContentHeight(y + 10)
 
-    local start = U.Button(h, "Start the test", 220, 40, function() C.Test(page, lesson) end, "main", 18)
+    local saved = C.Saved(lesson)
+    local start = U.Button(h, saved and "Start again" or "Start the test", saved and 160 or 220, 40, function()
+        ns.P().resume[lesson.id] = nil
+        C.Test(page, lesson)
+    end, saved and "plain" or "main", 18)
     start:SetPoint("BOTTOMRIGHT", -24, 16)
     local about = U.Text(h, 15, U.FADED, "RIGHT")
-    about:SetPoint("RIGHT", start, "LEFT", -14, 0)
-    about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(
-        math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.P().done[lesson.id] and "8" or "25"))
+    if saved then
+        -- (the place in the label, so nothing reaches the voice note on the left)
+        local cont = U.Button(h, ("Continue the test: %d of %d"):format(math.min(saved.at, #saved.ids), #saved.ids), 270, 40,
+            function() C.Test(page, lesson, saved) end, "main", 18)
+        cont:SetPoint("RIGHT", start, "LEFT", -10, 0)
+        about:Hide()
+    else
+        about:SetPoint("RIGHT", start, "LEFT", -14, 0)
+        about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(
+            math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.P().done[lesson.id] and "8" or "25"))
+    end
     if lesson.speak and ns.Speech.CanSpeak() and def.text.speakNote then
         local v = U.Text(h, 14, U.FADED)
         v:SetPoint("BOTTOMLEFT", 24, 14); v:SetWidth(460)
@@ -358,23 +369,62 @@ local function LessonPage(page, id)
     end
 end
 
--- The test after a lesson, then the payout.
-function C.Test(page, lesson)
+-- A contract test left half done (ns.P().resume[id] = { ids, kinds, at, right, extra }), if its
+-- questions are all still in the course; nil otherwise.
+function C.Saved(lesson)
+    local r = ns.P().resume[lesson.id]
+    if not r then return nil end
+    local items = ns.Lang().items
+    if #r.ids == 0 or #r.ids ~= #r.kinds then return nil end
+    for _, id in ipairs(r.ids) do if not items[id] then return nil end end
+    return r
+end
+
+-- The questions of a saved test, made again (same items and kinds, answers shuffled anew).
+local function Remake(saved)
+    local items, list = ns.Lang().items, {}
+    for i, id in ipairs(saved.ids) do
+        local ex = ns.Practice.Make(items[id], saved.kinds[i])
+        if not ex then return nil end
+        list[#list + 1] = ex
+    end
+    return list
+end
+
+-- The test after a lesson, then the payout. Every answer moves the contract's bookmark on, so a
+-- test closed partway (the book shut, combat) carries on where it stopped; saved: that bookmark.
+function C.Test(page, lesson, saved)
     if page.holder then page.holder:Hide() end
-    ns.Practice.Start(page, C.Queue(lesson), {
-        onDone = function(right, total)
-            local db = ns.P()
-            local first = not db.done[lesson.id]
-            db.done[lesson.id] = true
-            ns.AddToDeck(lesson)
-            ns.AddXP(first and 25 or 8)
-            local nextL = ns.NextLesson()
-            ns.Practice.End(page, ("%d / %d"):format(right, total),
-                ("Contract fulfilled.  +%d XP\n%d cards added to your review deck."):format(first and 25 or 8, #lesson.items),
-                nextL and { "Next: " .. nextL.t, function() B.Show("lesson", nextL.id) end } or { "Review the deck", function() B.Show("review") end },
-                { "All contracts", function() B.Show("contracts") end })
-        end,
-    })
+    local list = saved and Remake(saved)
+    local opts = {}
+    if list then
+        opts.at, opts.right, opts.extra = saved.at, tonumber(saved.right) or 0, tonumber(saved.extra) or 0
+    else
+        list = C.Queue(lesson)
+    end
+    local function Mark()
+        local ids, kinds = {}, {}
+        for i, ex in ipairs(ns.Practice.List() or {}) do ids[i], kinds[i] = ex.it.id, ex.kind end
+        local right, extra = ns.Practice.Score()
+        ns.P().resume[lesson.id] = { ids = ids, kinds = kinds, at = (ns.Practice.Progress() or 0) + 1, right = right, extra = extra }
+    end
+    opts.onAnswer = Mark
+    opts.onDone = function(right, total)
+        local db = ns.P()
+        db.resume[lesson.id] = nil
+        local first = not db.done[lesson.id]
+        db.done[lesson.id] = true
+        ns.AddToDeck(lesson)
+        ns.AddXP(first and 25 or 8)
+        local nextL = ns.NextLesson()
+        ns.Practice.End(page, ("%d / %d"):format(right, total),
+            ("Contract fulfilled.  +%d XP\n%d cards added to your review deck."):format(first and 25 or 8, #lesson.items),
+            nextL and { "Next: " .. nextL.t, function() B.Show("lesson", nextL.id) end } or { "Review the deck", function() B.Show("review") end },
+            { "All contracts", function() B.Show("contracts") end })
+    end
+    -- every question already answered (closed on the last one): straight to the payout
+    if opts.at and opts.at > #list then return opts.onDone(opts.right, #list) end
+    ns.Practice.Start(page, list, opts)
 end
 
 -- Role-play: the conversation in order; at each of your lines you pick what you say back.

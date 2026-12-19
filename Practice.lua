@@ -108,6 +108,73 @@ local function ReplyOthers(it)
     return out
 end
 
+-- The core's kinds: kind name = function(it, ex, def) that fills the exercise. ns.CORE_KINDS
+-- (Registry.lua, the names a module can't take) lists exactly these; the tests check it.
+local KINDS = {}
+P.KINDS = KINDS
+
+KINDS.say = function(it, ex, def)
+    ex.ask = ("Say it in %s, out loud. Then check."):format(it.speak and def.text.spoken or def.name)
+    ex.english = it.m
+    ex.self, ex.reveal = true, true
+end
+KINDS.shadow = function(it, ex)
+    ex.ask = "Say it along with the voice, then once more on your own."
+    ex.big, ex.size = it.s, 44
+    ex.sub = it.t .. "  ·  " .. it.m
+    ex.say = ns.Voice(it)
+    ex.self = true
+end
+KINDS.reply = function(it, ex, def)
+    local lesson = def.lesson[it.lesson]
+    ex.ask = ("%s says this. What do you say back?"):format(lesson and lesson.who or "They")
+    ex.big, ex.size = it.ps, 40
+    ex.sub = it.pt .. "  ·  " .. it.pm
+    ex.say = it.pa
+    ex.opts = {}
+    for _, o in ipairs(ns.Shuffle({ it, unpack(ReplyOthers(it)) })) do
+        ex.opts[#ex.opts + 1] = { text = o.s, ar = true, size = 26, right = o == it }
+    end
+end
+KINDS.twin = function(it, ex)
+    ex.ask = "That's how people say it. Which is the formal, written way?"
+    ex.big, ex.size = it.s, 44
+    ex.sub = it.t .. "  ·  " .. it.m
+    ex.hear = ns.Voice(it)
+    ex.opts = {}
+    for _, o in ipairs(ns.Shuffle({ it, unpack(TwinOthers(it)) })) do
+        ex.opts[#ex.opts + 1] = { text = o.f, ar = true, size = 26, right = o == it }
+    end
+end
+KINDS.mean = function(it, ex)
+    ex.ask = "What does this mean?"
+    ex.big, ex.hear = it.s, ns.Voice(it)
+    ex.opts = {}
+    for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return x.m end)) })) do
+        ex.opts[#ex.opts + 1] = { text = o.m, right = o == it }
+    end
+end
+KINDS.rev = function(it, ex, def)
+    ex.ask = ("How do you say this in %s?"):format(def.name)
+    ex.english = it.m
+    ex.opts = {}
+    for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
+        ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
+    end
+end
+KINDS.listen = function(it, ex)
+    ex.ask = "Listen. Which one did you hear?"
+    ex.say = ns.Voice(it)
+    ex.opts = {}
+    for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
+        ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
+    end
+end
+KINDS.buildW = function(it, ex)
+    ex.ask = ('Put the words in order: "%s"'):format(it.m)
+    ex.build = { answer = it.wta, shown = it.wt, wide = true }
+end
+
 -- An exercise for an item (of the kind asked, or a random one that fits). Nil when none fits.
 function P.Make(it, kind)
     local def = ns.Lang()
@@ -125,59 +192,12 @@ function P.Make(it, kind)
             if it.m then return P.Make(it, "mean") end
             ex.self, ex.ask, ex.english = true, ex.ask or "Do you know this one?", ex.english or ""
         end
-    elseif kind == "say" then
-        ex.ask = ("Say it in %s, out loud. Then check."):format(def.text.spoken or def.name)
-        ex.english = it.m
-        ex.self, ex.reveal = true, true
-    elseif kind == "shadow" then
-        ex.ask = "Say it along with the voice, then once more on your own."
-        ex.big, ex.size = it.s, 44
-        ex.sub = it.t .. "  ·  " .. it.m
-        ex.say = ns.Voice(it)
-        ex.self = true
-    elseif kind == "reply" then
-        local lesson = def.lesson[it.lesson]
-        ex.ask = ("%s says this. What do you say back?"):format(lesson and lesson.who or "They")
-        ex.big, ex.size = it.ps, 40
-        ex.sub = it.pt .. "  ·  " .. it.pm
-        ex.say = it.pa
-        ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(ReplyOthers(it)) })) do
-            ex.opts[#ex.opts + 1] = { text = o.s, ar = true, size = 26, right = o == it }
-        end
-    elseif kind == "twin" then
-        ex.ask = "That's how people say it. Which is the formal, written way?"
-        ex.big, ex.size = it.s, 44
-        ex.sub = it.t .. "  ·  " .. it.m
-        ex.hear = ns.Voice(it)
-        ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(TwinOthers(it)) })) do
-            ex.opts[#ex.opts + 1] = { text = o.f, ar = true, size = 26, right = o == it }
-        end
-    elseif kind == "mean" then
-        ex.ask = "What does this mean?"
-        ex.big, ex.hear = it.s, ns.Voice(it)
-        ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return x.m end)) })) do
-            ex.opts[#ex.opts + 1] = { text = o.m, right = o == it }
-        end
-    elseif kind == "rev" then
-        ex.ask = ("How do you say this in %s?"):format(def.name)
-        ex.english = it.m
-        ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
-            ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
-        end
-    elseif kind == "listen" then
-        ex.ask = "Listen. Which one did you hear?"
-        ex.say = ns.Voice(it)
-        ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
-            ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
-        end
+    elseif KINDS[kind] and it.m then
+        KINDS[kind](it, ex, def)
+    elseif it.m then
+        return P.Make(it, "mean")   -- a kind nobody makes (an old saved bookmark): a meaning question
     else
-        ex.ask = ('Put the words in order: "%s"'):format(it.m)
-        ex.build = { answer = it.wta, shown = it.wt, wide = true }
+        return nil
     end
     if ex.build then
         local order = {}
@@ -344,7 +364,6 @@ local function Finish(right)
     local it = ex.it
     local def = ns.Lang()
     if def and def.onAnswer then def.onAnswer(it, right) end
-    if run.onAnswer then run.onAnswer(ex, right) end
     if right then
         run.right = run.right + 1
         ui.feedback:SetText(ex.self and "Nice. It comes back later and later." or "Correct!")
@@ -363,6 +382,8 @@ local function Finish(right)
     if not ex.self and ns.Voice(it) then ns.Speech.Say(ns.Voice(it)) end
     ns.Touch()
     ui.continue:Show()
+    -- last, so the run's own handler sees the score and any retry added (a contract's bookmark)
+    if run.onAnswer then run.onAnswer(ex, right) end
 end
 
 function P.Choose(i)
@@ -444,15 +465,17 @@ function P.Next()
     Render()
 end
 
--- Starts a run of exercises on a page. opts: onDone(right, total), onAnswer(ex, right), noRetry.
+-- Starts a run of exercises on a page. opts: onDone(right, total), onAnswer(ex, right), noRetry,
+-- and to carry on a run left half done: at (the question to start at), right, extra.
 function P.Start(page, list, opts)
     if not ui then Build(page) end
     ui:SetParent(page)
     ui:ClearAllPoints()
     ui:SetPoint("TOP", page, "TOP", 0, -20)
     ui:Show()
-    run = { list = list, at = 1, right = 0, extra = 0, onDone = opts.onDone, onAnswer = opts.onAnswer, noRetry = opts.noRetry }
-    run.ex = list[1]
+    run = { list = list, at = opts.at or 1, right = opts.right or 0, extra = opts.extra or 0,
+        onDone = opts.onDone, onAnswer = opts.onAnswer, noRetry = opts.noRetry }
+    run.ex = list[run.at]
     Render()
 end
 
@@ -479,4 +502,9 @@ end
 
 function P.Hide() if ui then ui:Hide() end; run = nil end
 function P.Current() return run and run.ex end
+-- The question being asked (1 for the first), the run's questions so far (retries included),
+-- the right answers so far, and the retries added.
+function P.Progress() return run and run.at end
+function P.List() return run and run.list end
+function P.Score() if run then return run.right, run.extra end end
 function P.Frame() return ui end

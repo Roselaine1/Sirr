@@ -9,7 +9,7 @@
 --                             extra exercise kinds; make fills ex like the core's kinds do
 --                             (ask, big, size, sub, english, hear, say, opts, build, self, reveal);
 --                             a name can't be one of the core's (ns.CORE_KINDS: mean, rev, listen,
---                             say, shadow, reply, twin, buildW)
+--                             say, shadow, reply, twin, buildW; exactly Sirr.Practice.KINDS)
 --   feedback(it, right) -> text or nil     the line after a wrong answer (core: "Answer: s · t · m")
 --   onAnswer(it, right)                    after every answer (Arabic: scores letters)
 --   sections(lesson, parent, y, width) -> y   drawn on a lesson page before the core's sections
@@ -25,9 +25,9 @@
 --   Sirr.RegisterLanguage(def) -> true, or false and the reason      Sirr.version
 --   Sirr.UI        the book's building blocks (Text, TText, Target, Card, Button, Tex, colours ...)
 --   Sirr.Book      Show(key, ...), Frame(), Current(), HasPage(key)
---   Sirr.Speech    Say(text), CanSpeak(), Voice()
---   Sirr.Practice  Others(it, key), Make(it, kind), Start, Hide (exercises)
---   Sirr.P()       the current language's progress (xp, done, srs, known, streak, traced ...)
+--   Sirr.Speech    Say(text), CanSpeak(), Voice() (the current language's pick, else its voice hints)
+--   Sirr.Practice  Others(it, key), Make(it, kind), Start, Hide, Current, Progress (exercises)
+--   Sirr.P()       the current language's progress (xp, done, srs, known, streak, traced, resume ...)
 --   Sirr.S()       the settings          Sirr.AddXP(n)          Sirr.Lang()   the current language
 --   Sirr.Shuffle(list), Sirr.Pick(list), Sirr.Voice(it)  (the text the voice reads for an item)
 

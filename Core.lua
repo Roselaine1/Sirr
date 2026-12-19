@@ -56,6 +56,7 @@ local PROGRESS = {
     known = {},         -- [thing] = right answers in a row, for a language's own scores (Arabic: letters)
     streak = { d = 0, n = 0 },
     traced = 0,
+    resume = {},        -- [lesson id] = { ids, kinds, at, right }: a contract test left half done
 }
 local DEFAULTS = {
     lang = {},
@@ -63,7 +64,7 @@ local DEFAULTS = {
         scale = 1,      -- the book's size (on top of fitting your screen)
         volume = 80,    -- the voice's volume, 0 to 100
         rate = -3,      -- the voice's speed, -10 (slow) to 10 (fast); a little slow for learning
-        voice = nil,    -- the voice's name, when you've picked one
+        voices = {},    -- [language id] = the voice's name, when you've picked one for it
         mute = false,
         minimap = { angle = 215, hidden = false },
     },
@@ -96,6 +97,9 @@ local function Check(p)
             if type(card.b) ~= "number" then card.b = 0 end
             if type(card.d) ~= "number" then card.d = ns.Today() end
         end
+    end
+    for id, r in pairs(p.resume) do
+        if type(r) ~= "table" or type(r.ids) ~= "table" or type(r.kinds) ~= "table" or type(r.at) ~= "number" then p.resume[id] = nil end
     end
     checked[p] = true
     return p
@@ -139,6 +143,13 @@ local function Migrate(db)
         end
     end
     db.v = VERSION
+end
+
+-- The voice pick from before languages (one name for everything, Arabic's) becomes Arabic's pick.
+local function MigrateVoice(set)
+    if set.voice == nil then return end
+    if type(set.voice) == "string" and set.voices.ar == nil then set.voices.ar = set.voice end
+    set.voice = nil
 end
 
 -- What the voice reads for an item: its own voice spelling if it has one (Arabic: Egyptian words
@@ -193,13 +204,17 @@ end
 -- === THE REVIEW DECK ==================================================================
 -- Cards you get right come back later and later (1, 1, 2, 4, 8, 16, 32 days); a miss starts over.
 local INTERVALS = { 1, 1, 2, 4, 8, 16, 32 }
-ns.TODAY_REVIEWS = 20   -- reviews in "today's session" (about ten minutes), before the new contract
-
 function ns.AddToDeck(lesson)
     local tomorrow, srs = ns.Today() + 1, ns.P().srs
     for _, it in ipairs(lesson.items) do
         if type(srs[it.id]) ~= "table" then srs[it.id] = { b = 0, d = tomorrow } end
     end
+end
+
+-- One item into the deck (a new card from a quick round, once answered): due tomorrow.
+function ns.AddItem(id)
+    local srs = ns.P().srs
+    if type(srs[id]) ~= "table" then srs[id] = { b = 0, d = ns.Today() + 1 } end
 end
 
 function ns.Reviewed(id, right)
@@ -237,6 +252,52 @@ function ns.NextLesson()
     end
 end
 
+-- === QUICK ROUNDS AND READINESS =======================================================
+-- A quick round (Home): n cards (8, about two minutes). The due cards first, oldest first (cards due
+-- the same day in a random order), then the next contract's items that aren't in the deck yet, in
+-- lesson order. A new item joins the deck once it has been answered.
+ns.QUICK = 8
+function ns.QuickRound(n)
+    n = n or ns.QUICK
+    local srs, out = ns.P().srs, {}
+    local due = ns.Shuffle(ns.Due())
+    local order = {}
+    for i, id in ipairs(due) do order[id] = i end
+    table.sort(due, function(a, b)
+        if srs[a].d ~= srs[b].d then return srs[a].d < srs[b].d end
+        return order[a] < order[b]
+    end)
+    for _, id in ipairs(due) do
+        if #out >= n then return out end
+        out[#out + 1] = id
+    end
+    local nextL = ns.NextLesson()
+    for _, it in ipairs(nextL and nextL.items or {}) do
+        if #out >= n then break end
+        if type(srs[it.id]) ~= "table" and ns.Lang().items[it.id] == it then out[#out + 1] = it.id end
+    end
+    return out
+end
+
+-- Ready for the next set of lessons: at least 75% of the deck well known (right four times or more
+-- in a row: box 4+) and at most three contracts left. -> { ready, known (0..1), left, deck }
+ns.READY_KNOWN, ns.READY_LEFT = 0.75, 3
+function ns.Ready(id)
+    local def = id and ns.LANG[id] or ns.Lang()
+    if not def then return { ready = false, known = 0, left = 0, deck = 0 } end
+    local p = ns.P(def.id)
+    local deck, well, left = 0, 0, 0
+    for item, card in pairs(p.srs) do
+        if def.items[item] then
+            deck = deck + 1
+            if card.b >= 4 then well = well + 1 end
+        end
+    end
+    for _, L in ipairs(def.lessons) do if not p.done[L.id] then left = left + 1 end end
+    local known = deck > 0 and well / deck or 0
+    return { ready = deck > 0 and known >= ns.READY_KNOWN - 1e-9 and left <= ns.READY_LEFT, known = known, left = left, deck = deck }
+end
+
 -- === LITTLE SIGNALS BETWEEN PARTS ===================================================
 local listeners = {}
 function ns.Listen(what, fn)
@@ -253,6 +314,7 @@ ns.On("ADDON_LOADED", function(_, name)
     SirrDB = type(SirrDB) == "table" and SirrDB or {}
     Migrate(SirrDB)
     Fill(SirrDB, DEFAULTS)
+    MigrateVoice(SirrDB.set)
     for id, p in pairs(SirrDB.lang) do
         if type(p) == "table" then Check(p) else SirrDB.lang[id] = nil end
     end

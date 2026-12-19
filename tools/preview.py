@@ -28,6 +28,7 @@ for f in [l.strip() for l in toc.splitlines() if l.strip().endswith(".lua") and 
     load(open(os.path.join(ADDON, f), encoding="utf-8").read(), f)("Sirr", ns)
 load(open(os.path.join(ADDON, "tests", "fake_lang.lua"), encoding="utf-8").read(), "fake_lang.lua")()
 G.Sirr.RegisterLanguage(G.FAKE)
+G.Sirr.RegisterLanguage(G.FAKE_B)      # a second language, for the header's switch
 G.MOCK.Fire("ADDON_LOADED", "Sirr")
 G.MOCK.voices = lua.table_from([lua.table_from({"voiceID": 7, "name": "Microsoft Zira - English (United States)"})])
 
@@ -190,6 +191,7 @@ def shot(name):
     img.convert("RGB").save(os.path.join(OUT, name + ".png"))
 
 B = ns.Book
+B.Show("home"); shot("home")
 B.Show("contracts"); shot("contracts")
 B.Show("lesson", "x1"); shot("lesson_words")
 B.Show("lesson", "x2"); shot("lesson_talk")
@@ -224,4 +226,39 @@ shot("practice_end")
 B.Show("review"); shot("review")
 B.Show("dictionary"); shot("dictionary")
 B.Show("settings"); shot("settings")
+# Home with a deck: reviews due, a contract half done, a long title; and a quick round
+lua.execute("""
+  local p = Sirr.P()
+  for _, id in ipairs({ "W:hola", "W:adios" }) do p.srs[id].d = p.srs[id].d - 3 end
+  Sirr.Lang().lessons[2].t = "Water, please, and a much longer title that has to fit on one row of the list"
+""")
+B.Show("lesson", "x3")
+G.MOCK.Button(G.SirrBook, "Start the test").Click(G.MOCK.Button(G.SirrBook, "Start the test"))
+ex = ns.Practice.Current()
+for idx, o in ex.opts.items():
+    if o.right: ns.Practice.Choose(idx)
+ns.Practice.Next()
+B.Show("home"); shot("home_due")
+B.Show("lesson", "x3"); shot("lesson_continue")
+B.Show("home")
+G.MOCK.Button(G.SirrBook, "Go").Click(G.MOCK.Button(G.SirrBook, "Go"))
+for i in range(10):
+    ex = ns.Practice.Current()
+    if ex is None: break
+    shot("quick_%02d_%s" % (i, s(ex.kind)))
+    if ex.self:
+        if ex.reveal: ns.Practice.Reveal()
+        ns.Practice.Grade(True)
+    else:
+        for idx, o in ex.opts.items():
+            if o.right: ns.Practice.Choose(idx)
+    ns.Practice.Next()
+shot("quick_end")
+ns.SetLang("yy"); B.Show("home"); shot("home_fake_b")
+lua.execute("""
+  local p, today = Sirr.P(), 0
+  for i = 1, 40 do p.srs["B:" .. i] = { b = i <= 30 and 4 or 1, d = 99999 } end
+  for i = 1, 3 do p.done["x" .. i] = true end
+""")
+B.Show("home"); shot("home_ready")
 print("pictures in", OUT)
