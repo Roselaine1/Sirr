@@ -23,8 +23,10 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install the Lua runner, and Pillow and fontTools for the layout check
-        run: pip install "lupa==2.8" pillow fonttools
+      - name: Install the Lua runner, Pillow and fontTools (layout check) and luacheck
+        run: |
+          pip install "lupa==2.8" pillow fonttools
+          sudo apt-get update -q && sudo apt-get install -y -q lua-check
 
       - name: Run the tests
         run: |
@@ -37,3 +39,6 @@ jobs:
       # overlaps another, is cut short or has a letter its font lacks.
       - name: Layout check
         run: python3 tools/check_layout.py
+
+      - name: luacheck
+        run: luacheck .

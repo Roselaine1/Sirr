@@ -44,15 +44,24 @@ included, and **Window size** in Settings makes it bigger or smaller.
 
 ## Install and update (GitHub Desktop)
 
-Clone this repository with GitHub Desktop straight into
-`World of Warcraft\_forever_\Interface\AddOns\Sirr` (the repository *is* the addon folder), and
-each language next to it (`AddOns\Sirr_Arabic`). To update: **Fetch origin**, then **Pull
-origin**, then restart the game (or `/reload` if only `.lua` files changed).
+1. In GitHub Desktop, clone this repository straight into
+   `World of Warcraft\_forever_\Interface\AddOns\Sirr` (the repository *is* the addon folder).
+2. Clone each language the same way, next to it: `AddOns\Sirr_Arabic`.
+3. Restart the game. New files need a full restart, not just `/reload`.
+
+Your old progress moves over by itself the first time you log in: it appears under Arabic and
+nothing is lost. Everything is reachable with buttons: the minimap button, the book's tabs and
+Settings.
+
+To update: **Fetch origin**, then **Pull origin** (in each repository), then restart the game (or
+`/reload` if only `.lua` files changed).
 
 ## For developers
 
 `python3 tests/run.py` (needs `pip install lupa`) tests the core with a made-up language.
-`python3 tools/preview.py` draws its pages as pictures in `/tmp/sirr_preview`. A language
+`python3 tools/preview.py` draws its pages as pictures in `/tmp/sirr_preview`.
+`python3 tools/check_layout.py` checks that no text spills, overlaps or is cut short, at nine
+window sizes. `luacheck .` must show 0 warnings. A language
 registers with `Sirr.RegisterLanguage(def)`; what a definition holds and what the core offers
 modules are listed at the top of `Registry.lua`.
 
