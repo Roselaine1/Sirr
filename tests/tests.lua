@@ -899,6 +899,65 @@ do
     ok(not cut, "no text anywhere is limited to some lines or one line (they'd end in \"...\")")
 end
 
+
+-- === pictures: data, lookup, which kinds carry one, the task on a say card =====================
+do
+    local function Bad(edit, id)
+        local d = CopyDef(FAKE); d.id = id; edit(d)
+        local good, why = Sirr.RegisterLanguage(d)
+        return not good and tostring(why):find("picture", 1, true) ~= nil, why
+    end
+    local r1, w1 = Bad(function(d) d.pictures = "x" end, "pa")
+    ok(r1, "pictures_validated: pictures must be a table " .. tostring(w1))
+    r1, w1 = Bad(function(d) d.pictures.cafe = 5 end, "pb")
+    ok(r1, "pictures_validated: a picture path must be text " .. tostring(w1))
+    r1, w1 = Bad(function(d) d.lessons[1].scene = "nope" end, "pc")
+    ok(r1, "pictures_validated: a lesson scene must name a picture " .. tostring(w1))
+    r1, w1 = Bad(function(d) d.lessons[1].items[1].pic = "nope" end, "pd")
+    ok(r1, "pictures_validated: an item pic must name a picture " .. tostring(w1))
+    r1, w1 = Bad(function(d) d.lessons[1].items[3].task = 5 end, "pe")
+    ok(r1, "pictures_validated: an item task must be text " .. tostring(w1))
+
+    ns.SetLang("xx")
+    local def = ns.Lang()
+    local phrase, word = def.items["W:gracias"], def.items["W:hola"]
+    local plain = def.items["W:adios"]
+    ok(ns.Picture(phrase) == def.pictures.cafe, "picture_lookup: a phrase gets its lesson's scene")
+    ok(ns.Picture(word) == def.pictures.cup, "picture_lookup: an item's own pic wins")
+    ok(ns.Picture(plain) == nil, "picture_lookup: a word in a scene lesson without pic has none")
+    ok(ns.Picture(def.items["W:si"]) == nil, "picture_lookup: no scene, no pic: none")
+
+    ok(ns.Practice.PIC_KINDS.say and ns.Practice.PIC_KINDS.rev and ns.Practice.PIC_KINDS.buildW, "picture_kinds: PIC_KINDS lists say, rev, buildW")
+    phrase.wt, phrase.wta = { "a", "b" }, { "a", "b" }
+    word.wt, word.wta = { "a", "b" }, { "a", "b" }
+    for _, it in ipairs({ phrase, word }) do
+        for _, kind in ipairs({ "say", "rev", "buildW" }) do
+            local ex = ns.Practice.Make(it, kind)
+            ok(ex and ex.pic == ns.Picture(it), "picture_kinds: " .. kind .. " carries the picture of " .. it.id)
+        end
+        for _, kind in ipairs({ "mean", "listen", "reply", "twin", "shadow" }) do
+            local _, ex = pcall(ns.Practice.Make, it, kind)   -- (reply and twin need fields these items lack)
+            ok(type(ex) ~= "table" or ex.pic == nil, "picture_kinds: " .. kind .. " never carries one (" .. it.id .. ")")
+        end
+    end
+    local sx = ns.Practice.Make(phrase, "say")
+    ok(sx.ask:find(phrase.task, 1, true) and sx.english == nil, "task_on_say: a task replaces the plain meaning")
+    ok(sx.ask:find("Say it out loud, then check.", 1, true) and sx.self and sx.reveal, "task_on_say: still self-graded, Check reveals")
+    local nx = ns.Practice.Make(word, "say")
+    ok(nx.english == word.m and nx.ask:find("out loud", 1, true) and not nx.ask:find(phrase.task, 1, true), "task_on_say: no task, the say card is as before")
+
+    ok(Sirr.RegisterLanguage(FAKE_B) or ns.LANG.yy, "no_pictures_module: Fake B registers without pictures")
+    ns.SetLang("yy")
+    local bad = false
+    local b1 = ns.Lang().lessons[1].items[1]
+    for _, kind in ipairs({ "say", "rev", "mean", "listen", "shadow", "reply", "twin", "buildW" }) do
+        local _, ex = pcall(ns.Practice.Make, b1, kind)
+        if type(ex) == "table" and ex.pic ~= nil then bad = true end
+    end
+    ok(not bad and ns.Picture(b1) == nil, "no_pictures_module: no picture anywhere, every kind still plays")
+    ns.SetLang("xx")
+end
+
 -- === no_language: the core alone ==============================================================
 SirrBook:Hide()
 local keptLangs, keptMap, keptFailed, keptDB = ns.Langs, ns.LANG, ns.Failed, SirrDB

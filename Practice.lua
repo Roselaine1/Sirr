@@ -113,9 +113,16 @@ end
 local KINDS = {}
 P.KINDS = KINDS
 
+-- The kinds whose card may show a picture: the English meaning is already the question there.
+P.PIC_KINDS = { say = true, rev = true, buildW = true }
+
 KINDS.say = function(it, ex, def)
-    ex.ask = ("Say it in %s, out loud. Then check."):format(it.speak and def.text.spoken or def.name)
-    ex.english = it.m
+    if it.task then
+        ex.ask = it.task .. " Say it out loud, then check."
+    else
+        ex.ask = ("Say it in %s, out loud. Then check."):format(it.speak and def.text.spoken or def.name)
+        ex.english = it.m
+    end
     ex.self, ex.reveal = true, true
 end
 KINDS.shadow = function(it, ex)
@@ -199,6 +206,7 @@ function P.Make(it, kind)
     else
         return nil
     end
+    if P.PIC_KINDS[ex.kind] and ns.CORE_KINDS[ex.kind] and not (own) then ex.pic = ns.Picture(it) end
     if ex.build then
         local order = {}
         for i = 1, #ex.build.answer do order[i] = i end

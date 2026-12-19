@@ -14,14 +14,20 @@ ask.sp = "b"
 local tired = W("cansada", "tired (a woman says)")
 tired.note = "A man says: cansado"
 
+local thanks = W("gracias", "thank you", "P")
+thanks.task = "You're at the counter. Ask for a coffee, politely."
+local hello = W("hola", "hello")
+hello.pic = "cup"
+
 FAKE = {
     id = "xx",
     name = "Fake A",
+    pictures = { cafe = "Interface\\AddOns\\Sirr\\tests\\pic_scene", cup = "Interface\\AddOns\\Sirr\\tests\\pic_word" },
     units = { "Speak: Fakish", "Read: Fakish" },
     lessons = {
-        { id = "x1", u = 1, t = "Hello and goodbye", sub = "the first words", speak = true,
+        { id = "x1", u = 1, t = "Hello and goodbye", sub = "the first words", speak = true, scene = "cafe",
           intro = { "Two words to start." },
-          items = { W("hola", "hello"), W("adios", "goodbye"), W("gracias", "thank you", "P"), tired } },
+          items = { hello, W("adios", "goodbye"), thanks, tired } },
         { id = "x2", u = 1, t = "Water, please", sub = "a short talk", speak = true, who = "Ana",
           intro = { "Ana offers you water." },
           items = { W("si", "yes"), W("no", "no"), ask, reply } },

@@ -27,6 +27,13 @@
 --                             contract:"; Arabic: Zahra's note); from is who the contracts come
 --                             from, after "Contract 3 of 16  ·  " on the contracts page (core:
 --                             nothing; Arabic: "from Zahra, the fence")
+--   pictures = { key = "Interface\\AddOns\\Module\\Pictures\\key" }   texture paths (no extension)
+--                             a lesson's scene = key: the picture for the situation (shown on its
+--                             phrase cards); an item's pic = key: its own picture (a word's);
+--                             an item's task = "You're at the counter. Ask for a coffee.": what a
+--                             phrase's say card asks in English instead of the plain meaning.
+--                             Pictures show only on say, rev and buildW cards (Practice.PIC_KINDS);
+--                             a missing texture file shows nothing, the card still works.
 -- An item may carry note = "A man says: cansado" (plain Latin text): small print under its meaning
 -- on phrase and word cards, after Check, and under a wrong answer.
 -- A font that won't load (a missing file) falls back to Sirr's own text font (UI.lua, U.Target).
@@ -68,6 +75,12 @@ local function Check(def)
         if not IsText(u) then return ("unit %d: no title"):format(i) end
     end
     if type(def.lessons) ~= "table" or #def.lessons == 0 then return "no lessons" end
+    if def.pictures ~= nil then
+        if type(def.pictures) ~= "table" then return "pictures must be a table of picture paths" end
+        for key, path in pairs(def.pictures) do
+            if not IsText(key) or not IsText(path) then return "pictures: every picture needs a name and a texture path (as text)" end
+        end
+    end
     local seen = {}
     for li, lesson in ipairs(def.lessons) do
         if type(lesson) ~= "table" then return ("lesson %d: not a lesson"):format(li) end
@@ -79,6 +92,9 @@ local function Check(def)
         if not IsText(lesson.t) then return where .. ": no title" end
         if type(lesson.sub) ~= "string" then return where .. ": no subtitle" end
         if type(lesson.intro) ~= "table" then return where .. ": no intro" end
+        if lesson.scene ~= nil and not (IsText(lesson.scene) and def.pictures and def.pictures[lesson.scene]) then
+            return ("%s: scene \"%s\" isn't in pictures"):format(where, tostring(lesson.scene))
+        end
         for i, p in ipairs(lesson.intro) do
             if type(p) ~= "string" then return ("%s, intro %d: not text"):format(where, i) end
         end
@@ -89,6 +105,10 @@ local function Check(def)
             if not IsText(it.k) then return at .. ": no kind" end
             if not IsText(it.id) then return at .. ": no id" end
             if it.note ~= nil and not IsText(it.note) then return at .. ": the note must be text" end
+            if it.task ~= nil and not IsText(it.task) then return at .. ": the picture task must be text" end
+            if it.pic ~= nil and not (IsText(it.pic) and def.pictures and def.pictures[it.pic]) then
+                return ("%s: picture \"%s\" isn't in pictures"):format(at, tostring(it.pic))
+            end
             if it.k == "L" then
                 -- a letter of the alphabet: the language draws it from its character
                 if not IsText(it.c) then return at .. ": no letter" end
@@ -190,6 +210,19 @@ local function Index(def)
             end
         end
     end
+end
+
+-- The picture path for an item in the current language: its own pic, else its lesson's scene when
+-- it's a phrase (k == "P"), else nil.
+function ns.Picture(it)
+    local def = ns.Lang()
+    if not (def and def.pictures and type(it) == "table") then return nil end
+    if it.pic then return def.pictures[it.pic] end
+    if it.k == "P" then
+        local lesson = def.lesson and def.lesson[it.lesson]
+        if lesson and lesson.scene then return def.pictures[lesson.scene] end
+    end
+    return nil
 end
 
 -- === THE CURRENT LANGUAGE ===============================================================
