@@ -434,11 +434,14 @@ function C.Saved(lesson)
     return r
 end
 
--- The questions of a saved test, made again (same items and kinds, answers shuffled anew).
+-- The questions of a saved test, made again (same items and kinds, answers shuffled anew). A kind
+-- that no longer fits its item (a listening question, and the voice is gone) becomes one that does.
 local function Remake(saved)
     local items, list = ns.Lang().items, {}
     for i, id in ipairs(saved.ids) do
-        local ex = ns.Practice.Make(items[id], saved.kinds[i])
+        local fits = {}
+        for _, k in ipairs(ns.Practice.Kinds(items[id])) do fits[k] = true end
+        local ex = ns.Practice.Make(items[id], fits[saved.kinds[i]] and saved.kinds[i] or nil)
         if not ex then return nil end
         list[#list + 1] = ex
     end

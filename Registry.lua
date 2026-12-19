@@ -28,10 +28,13 @@
 --   Sirr.UI        the book's building blocks (Text, TText, Target, Card, Button, Tex, colours ...)
 --                  and text that fits: Fit(fs, width) -> height (shrinks to 14, or 26 in the
 --                  language's font, then wraps), Height(fs, width), Lines(fs, width), Longest(fs)
+--                  (widths are measured once and kept: Width(path, size, text)); a Button's
+--                  OnClick, set at once or later with SetScript, is a safe handler (SafeClicks(f))
 --   Sirr.Book      Show(key, ...), Frame(), Current(), HasPage(key), PageFrame(key)
 --   Sirr.Speech    Say(text), CanSpeak(), Voice() (the current language's pick, else its voice hints)
 --   Sirr.Practice  Others(it, key), Make(it, kind), Start, Hide, Current, Progress (exercises)
---   Sirr.P()       the current language's progress (xp, done, srs, known, streak, traced, resume ...)
+--   Sirr.P()       the current language's progress (xp, done, srs, known, streak, traced, resume ...;
+--                  a review card is { b = box, d = day due, t = when last answered })
 --   Sirr.S()       the settings          Sirr.AddXP(n)          Sirr.Lang()   the current language
 --   Sirr.Shuffle(list), Sirr.Pick(list), Sirr.Voice(it)  (the text the voice reads for an item)
 

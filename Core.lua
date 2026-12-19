@@ -52,7 +52,7 @@ local VERSION = 2
 local PROGRESS = {
     xp = 0,
     done = {},          -- [lesson id] = true
-    srs = {},           -- [item id] = { b = box, d = day it's due }
+    srs = {},           -- [item id] = { b = box, d = day it's due, t = when last answered (time()) }
     known = {},         -- [thing] = right answers in a row, for a language's own scores (Arabic: letters)
     streak = { d = 0, n = 0 },
     traced = 0,
@@ -109,6 +109,7 @@ local function Check(p)
         else
             if type(card.b) ~= "number" then card.b = 0 end
             if type(card.d) ~= "number" then card.d = ns.Today() end
+            if card.t ~= nil and type(card.t) ~= "number" then card.t = nil end   -- (older cards have none)
         end
     end
     for id, r in pairs(p.resume) do
@@ -224,14 +225,14 @@ local INTERVALS = { 1, 1, 2, 4, 8, 16, 32 }
 function ns.AddToDeck(lesson)
     local tomorrow, srs = ns.Today() + 1, ns.P().srs
     for _, it in ipairs(lesson.items) do
-        if type(srs[it.id]) ~= "table" then srs[it.id] = { b = 0, d = tomorrow } end
+        if type(srs[it.id]) ~= "table" then srs[it.id] = { b = 0, d = tomorrow, t = time() } end
     end
 end
 
 -- One item into the deck (a new card from a quick round, once answered): due tomorrow.
 function ns.AddItem(id)
     local srs = ns.P().srs
-    if type(srs[id]) ~= "table" then srs[id] = { b = 0, d = ns.Today() + 1 } end
+    if type(srs[id]) ~= "table" then srs[id] = { b = 0, d = ns.Today() + 1, t = time() } end
 end
 
 function ns.Reviewed(id, right)
@@ -240,6 +241,7 @@ function ns.Reviewed(id, right)
     if type(card.b) ~= "number" then card.b = 0 end
     card.b = right and card.b + 1 or 0
     card.d = ns.Today() + INTERVALS[math.min(#INTERVALS, card.b + 1)]
+    card.t = time()
 end
 
 -- The current language's (or the language id's) due cards, deck size and next contract.
@@ -275,8 +277,8 @@ end
 -- === QUICK ROUNDS, POP QUIZZES AND READINESS ==========================================
 -- The one card picker (Home's quick round and the pop quiz): n cards of the current language (or of
 -- the language id). The due cards first, oldest first (cards due the same day in a random order);
--- then, with withNew (a quick round), the next contract's items that aren't in the deck yet, in
--- lesson order; then the deck's least known cards (lowest box first, then the one answered longest
+-- then, with withNew (a quick round), the next contract's items with a meaning that aren't in the
+-- deck yet, in lesson order; then the deck's least known cards (lowest box first, then the one answered longest
 -- ago), so there is always something to practise while the deck has cards.
 -- -> ids, and how each was picked: how[id] = "due", "new" or "weak".
 ns.QUICK = 8
@@ -305,7 +307,9 @@ function ns.PickCards(n, withNew, lang)
     if withNew then
         local nextL = ns.NextLesson(def.id)
         for _, it in ipairs(nextL and nextL.items or {}) do
-            if type(srs[it.id]) ~= "table" and def.items[it.id] == it then Add(it.id, "new") end
+            -- (only items with a meaning: a language's own things, like Arabic's letters, come in
+            -- through their contract, which teaches them first)
+            if it.m and type(srs[it.id]) ~= "table" and def.items[it.id] == it then Add(it.id, "new") end
         end
     end
     if #out < n then

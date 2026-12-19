@@ -12,6 +12,8 @@ local function Texts() return table.concat(M.Texts(SirrBook), "\n") end
 local function ClearErrors() for i = #M.errors, 1, -1 do M.errors[i] = nil end end
 
 ok(#ns.Langs == 0, "the core registers no language of its own")
+ok(TOC_VERSIONS[1] == Sirr.version and TOC_VERSIONS[2] == Sirr.version,
+    ("both tocs say the core's version (%s, %s; Sirr.version %s)"):format(TOC_VERSIONS[1], TOC_VERSIONS[2], Sirr.version))
 
 -- === the core: languages, migration, safe handlers ============================================
 local function CopyDef(t, seen)
@@ -74,6 +76,18 @@ srs["W:si"] = "junk"; srs["W:adios"].b = "x"
 ns.AddToDeck(XX.lesson.x2)
 ns.Reviewed("W:adios", true)
 ok(type(srs["W:si"]) == "table" and srs["W:si"].b == 0 and srs["W:adios"].b == 1, "adding to the deck and reviewing mend broken cards")
+-- a card keeps when it was last answered (t), for ordering the least known by age
+M.now = M.now + 100
+ns.Reviewed("W:adios", false)
+local tA = srs["W:adios"].t
+srs["W:hola"] = nil; ns.AddItem("W:hola")
+srs["W:si"] = nil; ns.AddToDeck(XX.lesson.x2)
+ok(tA == M.now and srs["W:hola"].t == M.now and srs["W:si"].t == M.now, "reviewing, adding a card and a contract's cards note when they were answered (t)")
+SirrDB = { v = 2, lang = { xx = { srs = { ["W:hola"] = { b = 1, d = 7, t = 1765000123 }, ["W:si"] = { b = 1, d = 7, t = "x" }, ["W:no"] = { b = 1, d = 7 } } } } }
+M.Fire("ADDON_LOADED", "Sirr")
+srs = SirrDB.lang.xx.srs
+ok(srs["W:hola"].t == 1765000123 and srs["W:si"].t == nil and srs["W:no"].t == nil and srs["W:no"].b == 1,
+    "loading keeps a card's numeric t, drops a broken one, and leaves cards without it alone")
 SirrDB = { v = 2, lang = { xx = { resume = { x2 = { ids = { "W:si" }, kinds = { "mean" }, at = 0 }, x3 = { ids = { "W:agua" }, kinds = { "mean" }, at = -4.5 } } } } }
 M.Fire("ADDON_LOADED", "Sirr")
 ok(SirrDB.lang.xx.resume.x2.at == 1 and SirrDB.lang.xx.resume.x3.at == 1, "a saved bookmark before the first question is clamped to question 1")
@@ -374,7 +388,8 @@ ok(#ns.PickCards(20, true, "yy") == 8 and #ns.PickCards(20, false, "yy") == 5, "
 
 -- helpers: the player's situation
 local function HideAll()
-    for _, f in ipairs({ SirrBook, LFGDungeonReadyPopup, ReadyCheckFrame, CinematicFrame, MovieFrame, TidesAloftFrame, StarsAloftFrame, SirrPopQuiz }) do
+    for _, f in ipairs({ SirrBook, LFGDungeonReadyPopup, ReadyCheckFrame, CinematicFrame, MovieFrame, TidesAloftFrame, StarsAloftFrame, SirrPopQuiz,
+        LFGListInviteDialog, PVPReadyDialog, LFDRoleCheckPopup, AuctionHouseFrame, MailFrame, BankFrame, MerchantFrame, TradeFrame, ForeverArcadeFrame }) do
         if f then f:Hide() end
     end
 end
@@ -600,6 +615,37 @@ M.cond.instance = true
 Q.Tick()
 ok(not SirrPopQuiz:IsShown(), "a card showing goes away when you enter a dungeon")
 M.cond.instance = false
+-- a premade-group invite, a battleground's entry and a role check: like an invite (and a card goes)
+for _, name in ipairs({ "LFGListInviteDialog", "PVPReadyDialog", "LFDRoleCheckPopup" }) do
+    SetIdleOnTaxi(); _G[name]:Show()
+    ok(ns.Quiz.Blocked() == "invite", "no pop quiz: " .. name .. " (invite)")
+    _G[name]:Hide()
+    SetIdleOnTaxi(); ShowQuiz(); _G[name]:Show(); Q.Tick()
+    ok(not SirrPopQuiz:IsShown(), name .. " sends a card that's showing away")
+    _G[name]:Hide()
+end
+-- busy at a window in town (or playing Forever Arcade): no quiz starts, but a showing one stays
+if not ForeverArcadeFrame then CreateFrame("Frame", "ForeverArcadeFrame", UIParent):Hide() end
+for _, name in ipairs({ "AuctionHouseFrame", "MailFrame", "BankFrame", "MerchantFrame", "TradeFrame", "ForeverArcadeFrame" }) do
+    SetIdleOnTaxi(); M.cond = { resting = true }; ns.Quiz.Blocked(); M.now = M.now + 61
+    ok(ns.Quiz.Blocked() == nil, "in town, still for a minute: allowed (before " .. name .. ")")
+    _G[name]:Show()
+    ok(ns.Quiz.Blocked() == "busy", "no pop quiz: " .. name .. " is open (busy)")
+    ShowQuiz(); Q.Tick()
+    ok(SirrPopQuiz:IsShown(), name .. " doesn't send a card that's showing away")
+    _G[name]:Hide(); SirrPopQuiz:Hide()
+end
+-- the deck has cards but none can be asked now: no new try every 5 seconds
+do
+    local make = ns.Practice.Make
+    ns.Practice.Make = function() return nil end
+    SetIdleOnTaxi()
+    ok(ns.Quiz.Blocked() == nil, "nothing in the way of a quiz")
+    Q.Tick()
+    ok(not SirrPopQuiz:IsShown() and ns.Quiz.Blocked() == "too soon", "no card could be made: the next try waits as after a quiz")
+    ns.Practice.Make = make
+end
+M.cond = {}
 
 -- settings: buttons and a slider, no commands
 ns.Book.Show("settings")
@@ -642,6 +688,99 @@ HideAll()
 M.cond = {}
 table.remove(ns.Langs); ns.LANG.yy = nil
 ok(#M.errors == 0, "pop quizzes: no errors " .. table.concat(M.errors, " | "))
+
+-- === final review: widths measured once, safe handlers everywhere, resume, refused modules =====
+do
+    local U = ns.UI
+    -- a text's width is measured once (by font, size and text), not on every layout
+    local measured = 0
+    M.measure = function(_, size, text) measured = measured + 1; return #text * size * 0.5 end
+    U.ForgetWidths()
+    ns.Book.Show("dictionary")
+    local first = measured
+    ns.Book.Show("dictionary")
+    ok(first > 0 and measured == first, ("the Dictionary again: nothing measured again (%d, then %d more)"):format(first, measured - first))
+    SirrSearch:SetText("hola"); SirrSearch:GetScript("OnTextChanged")(SirrSearch)
+    local searched = measured
+    SirrSearch:SetText("hola"); SirrSearch:GetScript("OnTextChanged")(SirrSearch)
+    ok(measured == searched, "the same search again: nothing measured again")
+    SirrSearch:SetText(""); SirrSearch:GetScript("OnTextChanged")(SirrSearch)
+    for i = 1, U.WIDTHS_KEPT + 10 do U.Width(ns.TextFont(), 16, "w" .. i) end
+    ok(U.WidthsKept() <= U.WIDTHS_KEPT, "the widths kept are cleared past " .. U.WIDTHS_KEPT .. " (" .. U.WidthsKept() .. ")")
+    M.measure = nil
+    U.ForgetWidths()
+    SirrBook:Hide()
+
+    -- a handler that fails reports once, and the next click still works
+    local function Throws(t, name)
+        local orig = t[name]
+        local n = 0
+        t[name] = function() n = n + 1; error(name .. " boom") end
+        return function() t[name] = orig; return n end
+    end
+    local function TwiceSafe(what, click)
+        ClearErrors()
+        local fine = pcall(click) and pcall(click)
+        return fine and #M.errors == 1, what
+    end
+    local B = ns.Book
+    B.Show("contracts")
+    local go = M.Button(SirrBook, "Take the contract") or M.Button(SirrBook, "Start the course") or M.Button(SirrBook, "Continue the contract")
+    local undo = Throws(B, "Show")
+    local okGo, whatGo = TwiceSafe("Contracts: the next contract's button", function() go:Click() end)
+    local nokGo = undo(); ok(okGo and nokGo == 2, whatGo .. " is safe")
+    -- (every contract done: the button reads Review the deck)
+    local keptDone = ns.P().done
+    ns.P().done = {}; for _, L in ipairs(ns.Lang().lessons) do ns.P().done[L.id] = true end
+    B.Show("contracts")
+    local rd = M.Button(SirrBook, "Review the deck")
+    undo = Throws(B, "Show")
+    local okRd, whatRd = TwiceSafe("Contracts: Review the deck", function() rd:Click() end)
+    local nokRd = undo(); ok(okRd and nokRd == 2, whatRd .. " is safe")
+    ns.P().done = keptDone
+    B.Show("home")
+    local n2 = 0
+    ns.Practice.End(B.Frame(), "1 / 1", "A line.", { "Boom", function() n2 = n2 + 1; error("end boom") end })
+    local okEnd, whatEnd = TwiceSafe("the end card's button", function() M.Button(SirrBook, "Boom"):Click() end)
+    ok(okEnd and n2 == 2, whatEnd .. " is safe")
+    SirrBook:Hide()
+    undo = Throws(B, "Toggle")
+    local okMm, whatMm = TwiceSafe("the minimap button", function() SirrMinimapButton:Click("LeftButton") end)
+    local nokMm = undo(); ok(okMm and nokMm == 2, whatMm .. " is safe")
+    undo = Throws(B, "UpdateHeader")
+    local okShow, whatShow = TwiceSafe("the book's OnShow", function() SirrBook:Hide(); SirrBook:Show() end)
+    local nokShow = undo(); ok(okShow and nokShow == 2, whatShow .. " is safe")
+    SirrBook:Hide()
+    local sb = U.Button(UIParent, "Set later", 100, 30)
+    local n3 = 0
+    sb:SetScript("OnClick", function() n3 = n3 + 1; error("later boom") end)
+    local okSb = TwiceSafe("x", function() sb:Click() end)
+    ok(okSb and n3 == 2, "a click handler set later on a Sirr button is safe too")
+    sb:Hide()
+    ClearErrors()
+
+    -- a saved test whose question kind no longer fits (the voice is gone): a kind that fits instead
+    M.voices = {}
+    local p = ns.P()
+    p.done.x1 = nil
+    p.resume.x1 = { ids = { "W:hola", "W:adios" }, kinds = { "listen", "listen" }, at = 1, right = 0, extra = 0 }
+    B.Show("lesson", "x1"); M.Button(SirrBook, "Continue the test"):Click()
+    local cur = ns.Practice.Current()
+    ok(cur and cur.it.id == "W:hola" and cur.kind ~= "listen" and not (cur.ask or ""):find("hear", 1, true),
+        "a saved listening question with no voice comes back as a kind that fits (" .. tostring(cur and cur.kind) .. ")")
+    p.resume.x1 = nil
+    SirrBook:Hide()
+
+    -- a refused module is named on Home too (the page the book opens on), next to a working one
+    local keptF = ns.Failed
+    ns.Failed = { { id = "es", name = "Spanish", reason = "lesson e2, item 3: no meaning" } }
+    B.Show("home")
+    ok(Texts():find("Sirr: the Spanish module couldn't load (lesson e2, item 3: no meaning)", 1, true) and Texts():find("Quick round", 1, true),
+        "Home names a refused module, and the working language's Home is there")
+    ns.Failed = keptF
+    SirrBook:Hide()
+    ok(#M.errors == 0, "final review checks: no errors " .. table.concat(M.errors, " | "))
+end
 
 -- === text that fits: shrinks to 14 (26 in a language's own font), then wraps; never cut short =====
 -- (MOCK.measure isn't set here, so widths are the mock's rough guess: half the size per letter.

@@ -72,16 +72,36 @@ U.MIN_TEXT, U.MIN_TARGET = 14, 26
 -- its least), each letter is rounded to whole pixels and a line comes out a little wider.
 U.SLACK = 0.9
 
+-- A width is measured once per font, size and text, then kept (a page laid out again, or the
+-- same search in the Dictionary, measures nothing again); past WIDTHS_KEPT the kept ones are dropped.
 local scratch      -- an invisible text for measuring
+local scratchPath, scratchSize   -- the font it's set in now
+local widths, kept = {}, 0
+U.WIDTHS_KEPT = 4000
+function U.ForgetWidths() widths, kept = {}, 0 end
+function U.WidthsKept() return kept end
 local function Width(path, size, text)
+    if not path then return #text * size * 0.5 end
+    local key = path .. "\0" .. size .. "\0" .. text
+    local w = widths[key]
+    if w then return w end
     if not scratch then
         scratch = UIParent:CreateFontString(nil, "OVERLAY")
         scratch:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
         scratch:SetAlpha(0)
     end
-    if not (path and scratch:SetFont(path, size, "")) then return #text * size * 0.5 end
+    if path ~= scratchPath or size ~= scratchSize then
+        if not scratch:SetFont(path, size, "") then
+            scratchPath, scratchSize = nil, nil
+            return #text * size * 0.5     -- (not kept: the font may load later)
+        end
+        scratchPath, scratchSize = path, size
+    end
     scratch:SetText(text)
-    return tonumber(scratch:GetUnboundedStringWidth()) or #text * size * 0.5
+    w = tonumber(scratch:GetUnboundedStringWidth()) or #text * size * 0.5
+    if kept >= U.WIDTHS_KEPT then widths, kept = {}, 0 end
+    widths[key], kept = w, kept + 1
+    return w
 end
 U.Width = Width
 
@@ -157,6 +177,17 @@ function U.SetBorderColor(f, c, a)
     for _, e in ipairs(f.edges or {}) do e:SetVertexColor(c[1], c[2], c[3], a or 1) end
 end
 
+-- A frame whose OnClick handlers are always safe handlers (ns.Safe), however they're set later:
+-- one that fails reports its first error and the next click still works.
+function U.SafeClicks(f)
+    local set = f.SetScript
+    f.SetScript = function(self, what, fn)
+        if what == "OnClick" and type(fn) == "function" then fn = ns.Safe(fn) end
+        return set(self, what, fn)
+    end
+    return f
+end
+
 -- A button. style: "main" (wine, for the thing to do next), "plain" (paper), or "tab". Its label
 -- shrinks to fit (down to 14), then wraps, and the button grows taller for it: never cut short.
 -- A button is at least as tall as a line of its label. Changed its width? Call b:Fit().
@@ -183,7 +214,9 @@ function U.Button(parent, text, w, h, onClick, style, size)
     end
     b.SetLabel = function(self, t) self.text:SetText(t or ""); self:Fit() end
     b:SetLabel(text)
-    b:SetScript("OnClick", ns.Safe(function(self, ...) if onClick then onClick(self, ...) end end))
+    -- (a click handler set later, b:SetScript("OnClick", fn), is made safe the same way)
+    U.SafeClicks(b)
+    b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end)
     b:SetScript("OnEnable", function(self) self:SetAlpha(1) end)
     b:SetScript("OnDisable", function(self) self:SetAlpha(0.45) end)
     b.style = style
@@ -412,8 +445,8 @@ local function Build()
     local paper = U.Tex(content, "BACKGROUND", U.PAPER[1], U.PAPER[2], U.PAPER[3], 1)
     paper:SetAllPoints()
 
-    book:SetScript("OnShow", function() Fit(); B.UpdateHeader(); ns.Fire("BOOK") end)
-    book:SetScript("OnHide", function() ns.Speech.Stop() end)
+    book:SetScript("OnShow", ns.Safe(function() Fit(); B.UpdateHeader(); ns.Fire("BOOK") end))
+    book:SetScript("OnHide", ns.Safe(function() ns.Speech.Stop() end))
     if UISpecialFrames then table.insert(UISpecialFrames, "SirrBook") end
     ns.On("DISPLAY_SIZE_CHANGED", Fit)
     ns.On("UI_SCALE_CHANGED", Fit)

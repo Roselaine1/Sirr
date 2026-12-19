@@ -2,6 +2,7 @@
 -- the due reviews first, then the next contract's new phrases, then the cards you know least: the
 -- same picker as the pop quiz, ns.PickCards), the Speaking drill beside it, the
 -- readiness note (ready for the next set of lessons?), and the contracts up next and done lately.
+-- A language module that couldn't load is named at the top (as on the Contracts map).
 -- Every answer in a quick round counts as it's given, so closing the book partway loses nothing.
 
 local _, ns = ...
@@ -141,10 +142,20 @@ local function Page(page)
     h:SetAllPoints()
     page.holder = h
 
+    -- modules that couldn't load, by name and why (above everything: the book opens here)
+    local top = 18
+    local failed = ns.FailedLines()
+    if #failed > 0 then
+        local why = U.Text(h, 15, U.BAD)
+        why:SetPoint("TOPLEFT", 18, -12); why:SetWidth(976)
+        why:SetText(table.concat(failed, "\n"))
+        top = 12 + math.ceil(U.Height(why, 976)) + 6
+    end
+
     -- the quick round, first and biggest
     local ids, line = Plan()
     local quick = U.Card(h, 560, 220)
-    quick:SetPoint("TOPLEFT", 18, -18)
+    quick:SetPoint("TOPLEFT", 18, -top)
     -- (both cards as tall as the taller one's text needs: 220 at least)
     local label = U.Text(quick, 15, U.FADED)
     label:SetPoint("TOPLEFT", 18, -14)

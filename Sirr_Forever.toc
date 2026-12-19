@@ -2,7 +2,7 @@
 ## Title: Sirr
 ## Notes: Learn a language in WoW: Forever. Contracts from a fence teach words and short conversations, then test you; a review deck brings them back; the game's voice speaks them. Needs a language module, such as Sirr: Arabic. Everything is on the minimap button.
 ## Author: Rose Laine
-## Version: 1.0.0
+## Version: 2.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## SavedVariables: SirrDB
 ## AddonCompartmentFunc: Sirr_OnCompartmentClick

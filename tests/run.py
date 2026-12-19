@@ -20,5 +20,11 @@ ns = lua.table()
 for f in files:
     load(open(os.path.join(ADDON, f), encoding="utf-8").read(), f)("Sirr", ns)
 load(open(os.path.join(HERE, "fake_lang.lua"), encoding="utf-8").read(), "fake_lang.lua")()
+# each toc's "## Version:", for the check that they match Sirr.version
+import re
+G = lua.globals()
+G.TOC_VERSIONS = lua.table_from([
+    (re.search(r"^## Version:\s*(\S+)", open(os.path.join(ADDON, t), encoding="utf-8").read(), re.M) or [None, "none"])[1]
+    for t in ("Sirr.toc", "Sirr_Forever.toc")])
 failed = load(open(os.path.join(HERE, "tests.lua"), encoding="utf-8").read(), "tests.lua")(ns)
 sys.exit(1 if failed else 0)

@@ -220,7 +220,8 @@ function StaticPopup_Visible(which) if M.cond.invite and which == "PARTY_INVITE"
 function UnitOnTaxi() return M.cond.taxi and true or false end
 function IsResting() return M.cond.resting and true or false end
 function UnitPosition() return M.pos[1], M.pos[2], 0, 0 end
-for _, name in ipairs({ "LFGDungeonReadyPopup", "ReadyCheckFrame", "CinematicFrame", "MovieFrame" }) do
+for _, name in ipairs({ "LFGDungeonReadyPopup", "ReadyCheckFrame", "CinematicFrame", "MovieFrame", "LFGListInviteDialog",
+    "PVPReadyDialog", "LFDRoleCheckPopup", "AuctionHouseFrame", "MailFrame", "BankFrame", "MerchantFrame", "TradeFrame" }) do
     New("Frame", name, UIParent).__shown = false
 end
 

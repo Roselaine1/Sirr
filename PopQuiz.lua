@@ -1,8 +1,10 @@
 -- Sirr — pop quizzes: a small parchment card (SirrPopQuiz) with three cards from the deck, only
 -- when you're plainly idle: on a flight path, or standing still in town (resting) for a minute.
--- Never in combat, in a dungeon, raid, battleground or arena, while casting, with an invite or a
--- ready check up, with the book open, during a cinematic, or while a flight-path game (Tides Aloft,
--- Stars Aloft) is on screen. At most once every 20 minutes (Sometimes) or 10 (Often), or Off.
+-- Never in combat, in a dungeon, raid, battleground or arena, while casting, with an invite, a
+-- ready check, a group finder's invite or role check or a battleground's entry up, with the book
+-- open, during a cinematic, or while a flight-path game (Tides Aloft, Stars Aloft) is on screen; and
+-- none starts at the Auction House, mail, bank, a merchant or a trade, or during Forever Arcade.
+-- At most once every 20 minutes (Sometimes) or 10 (Often), or Off.
 -- The cards: due ones first, else the ones you know least (ns.PickCards, as a quick round), mostly
 -- say-it-aloud. Answers count for the deck and XP of the quiz's language, as in the book.
 -- ✕ closes it, "Not now" pauses quizzes for 30 minutes, "Open the book" opens the book. The card
@@ -100,10 +102,17 @@ local CHECKS = {
     { "casting", function() return Call(UnitCastingInfo, "player") or Call(UnitChannelInfo, "player") end },
     { "invite", function()
         return Call(StaticPopup_Visible, "PARTY_INVITE") or Shown(LFGDungeonReadyPopup) or Shown(ReadyCheckFrame)
+            or Shown(LFGListInviteDialog) or Shown(PVPReadyDialog) or Shown(LFDRoleCheckPopup)
     end, true },
     { "book", function() return B.IsOpen() end, true },
     { "cinematic", function() return Shown(CinematicFrame) or Shown(MovieFrame) end, true },
     { "flight game", function() return Shown(TidesAloftFrame) or Shown(StarsAloftFrame) end, true },
+    -- standing still at a window in town isn't idle: the Auction House, mail, the bank, a
+    -- merchant, a trade; nor playing Forever Arcade (Rose's emulator addon)
+    { "busy", function()
+        return Shown(AuctionHouseFrame) or Shown(MailFrame) or Shown(BankFrame) or Shown(MerchantFrame)
+            or Shown(TradeFrame) or Shown(ForeverArcadeFrame)
+    end },
     { "not idle", function() return not Idle() end },
     { "nothing to ask", function() return #Candidates() == 0 end },
 }
@@ -515,7 +524,8 @@ function Q.Tick()
         if Hard() then card:Hide() end
         return
     end
-    if Q.Blocked() == nil then Q.Show() end
+    -- (nothing in the way, but no card could be made: wait as after a quiz, not 5 seconds)
+    if Q.Blocked() == nil and not Q.Show() then last = time() end
 end
 
 function Q.Count() return run and #run.list or 0 end
