@@ -208,6 +208,8 @@ def shot(name, frame=None):
     os.makedirs(OUT, exist_ok=True)
     img.convert("RGB").save(os.path.join(OUT, name + ".png"))
 
+# texts measure themselves with the real font (the pop quiz sizes its rows from them)
+G.MOCK.measure = lambda path, size, text: font(size, s(path) or None).getlength(s(text))
 B = ns.Book
 B.Show("home"); shot("home")
 B.Show("contracts"); shot("contracts")

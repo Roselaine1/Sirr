@@ -6,7 +6,8 @@
 -- The cards: due ones first, else the ones you know least (ns.PickCards, as a quick round), mostly
 -- say-it-aloud. Answers count for the deck and XP of the quiz's language, as in the book.
 -- ✕ closes it, "Not now" pauses quizzes for 30 minutes, "Open the book" opens the book. The card
--- can be dragged (its place is kept) and hides in combat. Its page-turn sound is off unless you
+-- can be dragged (its place is kept) and hides in combat. Nothing is said aloud until you press
+-- something (Hear it, Check, a choice): a quiz popping up on a flight is silent. Its page-turn sound is off unless you
 -- pick a loudness in the settings (three pre-made files, so no game volume is ever changed).
 
 local _, ns = ...
@@ -15,10 +16,15 @@ local B = ns.Book
 local Q = {}
 ns.Quiz = Q
 
-local W = 340                       -- the card's width (its height is fixed too: see Build)
+local W = 340                       -- the card's width; its height follows what it shows (Flow)
 local PAD = 14
 local INNER = W - 2 * PAD
-local H = 490
+local HEAD = 30                     -- the dark header
+local FOOT = 40                     -- the footer (Not now, Open the book)
+local OPT = 32                      -- a choice's height
+local LINE = 1.76                   -- the font's line height, times its size
+local MOST = 420                    -- the tallest the card gets (for fitting it on the screen)
+local SIZE = 0.8                    -- the card's scale next to the book's
 local CARDS = 3
 local XP_RIGHT = 4                  -- per right answer, as in the book
 local EVERY = { sometimes = 20 * 60, often = 10 * 60 }
@@ -122,6 +128,10 @@ local function Hard()
 end
 
 -- === THE CARD ===============================================================================
+-- The card is as tall as what it shows: each part takes a row only while it's shown (Flow), so a
+-- say-it-aloud card is about 190 high and a four-choice one about 330. Text rows are sized from the
+-- text's own width (lines of 1.76x the font size, the font's real line height), capped at a set
+-- number of lines; longer text ends in "...".
 local Render, Answer, Reveal, Next
 
 local function Within(fn)
@@ -130,10 +140,11 @@ local function Within(fn)
     end
 end
 
+-- The size on screen: like the book (fits a 4K TV; Window size changes it), a little smaller.
 local function Scale()
     local sh = UIParent:GetHeight() or 768
-    local s = math.max(0.6, math.min(3, sh / 820)) * math.max(0.5, math.min(2, ns.S().scale or 1)) * 0.9
-    return math.max(0.2, math.min(s, sh * 0.9 / H))
+    local s = math.max(0.6, math.min(3, sh / 820)) * math.max(0.5, math.min(2, ns.S().scale or 1)) * SIZE
+    return math.max(0.2, math.min(s, sh * 0.9 / MOST))
 end
 
 local function Place()
@@ -148,13 +159,34 @@ local function Place()
 end
 
 local function Small(parent, text, w, onClick, style, size)
-    return U.Button(parent, text, w, 26, onClick, style, size or 14)
+    return U.Button(parent, text, w, 24, onClick, style, size or 13)
+end
+
+-- How many lines a text takes at the width (at most `most`), from its unwrapped width.
+local function Lines(fs, most)
+    local text = fs:GetText() or ""
+    if text == "" then return 1 end
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0
+    local width = fs:GetWidth() or INNER
+    if w <= width then return 1 end
+    -- wrapping at word ends takes a little more room than the bare width: a bit to spare
+    return math.max(1, math.min(most or 1, math.ceil(w * 1.08 / width)))
+end
+local function TextRow(fs) return Lines(fs, fs.most) * fs.size * LINE end
+
+local function Text(size, color, justify, most)
+    local fs = U.Text(card, size, color, justify or "CENTER")
+    fs:SetWidth(INNER)
+    fs.most = most or 1
+    fs:SetMaxLines(fs.most)
+    if fs.most == 1 then fs:SetWordWrap(false) end
+    return fs
 end
 
 local function Build()
     if card then return end
     card = CreateFrame("Frame", "SirrPopQuiz", UIParent)
-    card:SetSize(W, H)
+    card:SetSize(W, 200)
     card:SetFrameStrata("DIALOG")
     card:SetMovable(true)
     card:SetClampedToScreen(true)
@@ -164,11 +196,11 @@ local function Build()
     paper:SetAllPoints()
     U.Border(card, 0.42, 0.32, 0.19, 1, 2)
 
-    -- the dark header: Sirr, the language's mark, which language, ✕. Drag it to move the card.
+    -- the dark header: Sirr, the language's mark, which language, X. Drag it to move the card.
     local head = CreateFrame("Frame", nil, card)
     card.head = head
     head:SetPoint("TOPLEFT", 2, -2); head:SetPoint("TOPRIGHT", -2, -2)
-    head:SetHeight(32)
+    head:SetHeight(HEAD - 2)
     local hbg = U.Tex(head, "BACKGROUND", U.LEATHER[1], U.LEATHER[2], U.LEATHER[3], 1)
     hbg:SetAllPoints()
     head:EnableMouse(true)
@@ -182,80 +214,69 @@ local function Build()
             Place()
         end
     end))
-    card.title = U.Text(head, 18, U.GOLD)
+    card.title = U.Text(head, 17, U.GOLD)
     card.title:SetPoint("LEFT", 10, 0); card.title:SetJustifyV("MIDDLE")
     card.title:SetText("Sirr")
-    card.mark = U.Text(head, 18, U.GOLD)
+    card.mark = U.Text(head, 17, U.GOLD)
     card.mark:SetPoint("LEFT", card.title, "RIGHT", 8, 0); card.mark:SetJustifyV("MIDDLE")
     card.mark:SetWidth(60); card.mark:SetWordWrap(false)
     -- the language (another one's cards when clicked, if another has any)
-    card.lang = U.Button(head, "", 120, 22, function() Q.Other() end, "tab", 13)
+    card.lang = U.Button(head, "", 120, 20, function() Q.Other() end, "tab", 13)
     card.lang:SetPoint("LEFT", card.title, "RIGHT", 76, 0)
     card.lang.bg:SetVertexColor(0.22, 0.14, 0.14, 1)
     card.lang.text:SetTextColor(0.80, 0.72, 0.56)
     card.lang.text:SetWordWrap(false)
-    card.close = U.Button(head, "X", 26, 22, function() card:Hide() end, "plain", 14)
-    card.close:SetPoint("RIGHT", -6, 0)
+    card.close = U.Button(head, "X", 24, 20, function() card:Hide() end, "plain", 13)
+    card.close:SetPoint("RIGHT", -5, 0)
 
-    -- how far, and the question
+    -- how far (a thin meter), "1 of 3 · the question"
     card.track = U.Tex(card, "ARTWORK", 0.90, 0.84, 0.71, 1)
-    card.track:SetPoint("TOPLEFT", PAD, -42); card.track:SetSize(INNER, 6)
+    card.track:SetPoint("TOPLEFT", PAD, -(HEAD + 8)); card.track:SetSize(INNER, 4)
     card.prog = U.Tex(card, "OVERLAY", U.WINE[1], U.WINE[2], U.WINE[3], 1)
-    card.prog:SetPoint("TOPLEFT", card.track, "TOPLEFT"); card.prog:SetSize(1, 6)
-    card.ask = U.Text(card, 13, U.FADED)
-    card.ask:SetPoint("TOPLEFT", PAD, -52); card.ask:SetWidth(INNER); card.ask:SetMaxLines(2)
+    card.prog:SetPoint("TOPLEFT", card.track, "TOPLEFT"); card.prog:SetSize(1, 4)
+    card.ask = Text(13, U.FADED, "LEFT", 1)
+    card.ask:SetPoint("TOPLEFT", PAD, -(HEAD + 16))
     -- the prompt: a text in the language (big, sub) or in English
-    card.big = U.Text(card, 24, U.INK, "CENTER")
-    card.big:SetPoint("TOP", 0, -100); card.big:SetWidth(INNER); card.big:SetMaxLines(2)
-    card.english = U.Text(card, 18, U.INK, "CENTER")
-    card.english:SetPoint("TOP", 0, -100); card.english:SetWidth(INNER); card.english:SetMaxLines(2)
-    card.sub = U.Text(card, 12, U.FADED, "CENTER")
-    card.sub:SetPoint("TOP", 0, -186); card.sub:SetWidth(INNER); card.sub:SetMaxLines(1)
+    card.big = Text(22, U.INK, "CENTER", 2)
+    card.english = Text(17, U.INK, "CENTER", 2)
+    card.sub = Text(12, U.FADED, "CENTER", 1)
     card.hear = U.Button(card, "Hear it", 96, 22, Within(function()
-        if run and run.ex then ns.Speech.Say(run.ex.hear or run.ex.say) end
+        if run and run.ex then
+            ns.Speech.Say(run.ex.hear or run.ex.say)
+            card.hear:SetLabel("Play again")
+        end
     end), "plain", 13)
-    card.hear:SetPoint("TOP", 0, -210)
-    -- the answers: four choices, or Check (say it aloud) and your own grade
+    -- Check shows the answer (said aloud) and you grade yourself; or four choices
+    card.shown = Text(22, U.INK, "CENTER", 2)
+    card.shownSub = Text(12, U.WINE, "CENTER", 1)
+    card.check = U.Button(card, "Check", 120, 28, Within(function() Reveal() end), "main", 15)
+    card.yes = U.Button(card, "", 150, 28, Within(function() Answer(true) end), "main", 14)
+    card.no = U.Button(card, "", 150, 28, Within(function() Answer(false) end), "plain", 14)
     card.opts = {}
     for i = 1, 4 do
-        local b = U.Button(card, "", INNER, 34, Within(function(self) Answer(self.i) end), "plain", 15)
+        local b = U.Button(card, "", INNER, OPT, Within(function(self) Answer(self.i) end), "plain", 15)
         b.i = i
         b.text:SetWordWrap(false)
-        b:SetPoint("TOPLEFT", PAD, -238 - (i - 1) * 38)
         card.opts[i] = b
     end
-    card.check = U.Button(card, "Check", 120, 30, Within(function() Reveal() end), "main", 15)
-    card.check:SetPoint("TOP", 0, -238)
-    card.shown = U.Text(card, 24, U.INK, "CENTER")
-    card.shown:SetPoint("TOP", 0, -240); card.shown:SetWidth(INNER); card.shown:SetMaxLines(2)
-    card.shownSub = U.Text(card, 12, U.WINE, "CENTER")
-    card.shownSub:SetPoint("TOP", 0, -328); card.shownSub:SetWidth(INNER); card.shownSub:SetMaxLines(1)
-    card.yes = U.Button(card, "", 150, 30, Within(function() Answer(true) end), "main", 14)
-    card.yes:SetPoint("TOPLEFT", PAD, -352)
-    card.no = U.Button(card, "", 150, 30, Within(function() Answer(false) end), "plain", 14)
-    card.no:SetPoint("TOPRIGHT", -PAD, -352)
     -- after an answer: a line and Next
-    card.feedback = U.Text(card, 13, U.INK)
-    card.feedback:SetPoint("TOPLEFT", PAD, -390); card.feedback:SetWidth(INNER - 104); card.feedback:SetMaxLines(2)
-    card.next = U.Button(card, "Next", 92, 28, Within(function() Next() end), "main", 14)
-    card.next:SetPoint("TOPRIGHT", -PAD, -390)
+    card.feedback = Text(13, U.INK, "LEFT", 2)
+    card.feedback:SetWidth(INNER - 100)
+    card.next = U.Button(card, "Next", 90, 26, Within(function() Next() end), "main", 14)
     -- the end
-    card.score = U.Text(card, 40, U.WINE, "CENTER")
-    card.score:SetPoint("TOP", 0, -100); card.score:SetWidth(INNER)
-    card.result = U.Text(card, 15, U.INK, "CENTER")
-    card.result:SetPoint("TOP", 0, -176); card.result:SetWidth(INNER); card.result:SetMaxLines(2)
-    card.done = U.Button(card, "Close", 120, 30, function() card:Hide() end, "main", 15)
-    card.done:SetPoint("TOP", 0, -238)
+    card.score = Text(34, U.WINE, "CENTER", 1)
+    card.result = Text(14, U.INK, "CENTER", 2)
+    card.done = U.Button(card, "Close", 120, 28, function() card:Hide() end, "main", 15)
 
     -- the footer: Not now, Open the book, and how the deck stands
-    local rule = U.Tex(card, "ARTWORK", 0.71, 0.60, 0.45, 1)
-    rule:SetPoint("BOTTOMLEFT", PAD, 50); rule:SetSize(INNER, 1)
-    card.later = Small(card, "Not now", 84, function()
+    card.rule = U.Tex(card, "ARTWORK", 0.71, 0.60, 0.45, 1)
+    card.rule:SetPoint("BOTTOMLEFT", PAD, FOOT - 6); card.rule:SetSize(INNER, 1)
+    card.later = Small(card, "Not now", 80, function()
         Set().pausedUntil = time() + PAUSE
         card:Hide()
     end)
-    card.later:SetPoint("BOTTOMLEFT", PAD, 13)
-    card.book = Small(card, "Open the book", 118, function()
+    card.later:SetPoint("BOTTOMLEFT", PAD, 8)
+    card.book = Small(card, "Open the book", 112, function()
         local lang = run and run.lang
         card:Hide()
         if lang and ns.Lang() and ns.Lang().id ~= lang then ns.SetLang(lang) end
@@ -263,7 +284,7 @@ local function Build()
     end)
     card.book:SetPoint("LEFT", card.later, "RIGHT", 6, 0)
     card.status = U.Text(card, 11, U.FADED, "RIGHT")
-    card.status:SetPoint("BOTTOMRIGHT", -PAD, 8); card.status:SetWidth(INNER - 84 - 6 - 118 - 8)
+    card.status:SetPoint("BOTTOMRIGHT", -PAD, 6); card.status:SetWidth(INNER - 80 - 6 - 112 - 8)
     card.status:SetMaxLines(2); card.status:SetJustifyV("BOTTOM")
 
     card:SetScript("OnHide", function()
@@ -271,6 +292,37 @@ local function Build()
         ns.Speech.Stop()
     end)
     if UISpecialFrames then table.insert(UISpecialFrames, "SirrPopQuiz") end
+end
+
+-- Lays the shown parts out top to bottom and sets the card's height to fit them.
+local function Flow()
+    local y = HEAD + 16 + 13 * LINE + 6       -- under the meter and the question line
+    local function Put(r, h, gap, x, point)
+        if not r:IsShown() then return end
+        r:ClearAllPoints()
+        r:SetPoint(point or "TOP", card, "TOP", x or 0, -y)
+        y = y + h + (gap or 6)
+    end
+    for _, r in ipairs({ card.score, card.big, card.english, card.sub }) do Put(r, TextRow(r), 4) end
+    Put(card.result, TextRow(card.result))
+    Put(card.hear, 22)
+    Put(card.shown, TextRow(card.shown), 2)
+    Put(card.shownSub, TextRow(card.shownSub))
+    Put(card.check, 28, 8)
+    Put(card.done, 28, 8)
+    if card.yes:IsShown() then
+        card.yes:ClearAllPoints(); card.yes:SetPoint("TOPLEFT", PAD, -y)
+        card.no:ClearAllPoints(); card.no:SetPoint("TOPRIGHT", -PAD, -y)
+        y = y + 28 + 8
+    end
+    for _, b in ipairs(card.opts) do Put(b, OPT, 4) end
+    if card.next:IsShown() then
+        y = y + 2
+        card.feedback:ClearAllPoints(); card.feedback:SetPoint("TOPLEFT", PAD, -y)
+        card.next:ClearAllPoints(); card.next:SetPoint("TOPRIGHT", -PAD, -y)
+        y = y + math.max(26, TextRow(card.feedback)) + 6
+    end
+    card:SetHeight(math.floor(y + FOOT + 0.5))
 end
 
 local function HideAll()
@@ -291,6 +343,7 @@ local function Frame()
     card.status:SetText(("%d due · %d%% known"):format(due, math.floor(r.known * 100 + 1e-6)))
 end
 
+-- Shows the current card. Nothing is said aloud until you press something (Hear it, Check, a choice).
 Render = function()
     HideAll()
     Frame()
@@ -301,14 +354,15 @@ Render = function()
     if ex.big then
         -- a letter alone (no meaning) big on one line; words and phrases smaller, on up to two
         local letter = not ex.it.m
-        U.Target(card.big, letter and 40 or 24)
-        card.big:SetMaxLines(letter and 1 or 2)
+        U.Target(card.big, letter and 36 or 22)
+        card.big.most = letter and 1 or 2
+        card.big:SetMaxLines(card.big.most)
         card.big:SetText(ex.big); card.big:Show()
     end
     if ex.sub then card.sub:SetText(ex.sub); card.sub:Show() end
     if ex.english and not ex.big then card.english:SetText(ex.english); card.english:Show() end
     if ex.hear or ex.say then
-        card.hear:SetLabel(ex.say and "Play again" or "Hear it")
+        card.hear:SetLabel("Hear it")
         card.hear:Show()
     end
     if ex.self then
@@ -322,16 +376,16 @@ Render = function()
         for i, o in ipairs(ex.opts) do
             local b = card.opts[i]
             b:SetLabel(o.text)
-            U.Target(b.text, o.ar and 18 or 15, not o.ar)
+            U.Target(b.text, o.ar and 16 or 14, not o.ar)
             U.Mark(b, nil)
             b:SetEnabled(true)
             b:Show()
         end
     end
-    if ex.say then ns.Speech.Say(ex.say) end
+    Flow()
 end
 
--- "Say it": the answer, played; then you grade yourself.
+-- "Say it": the answer, played (you pressed Check); then you grade yourself.
 Reveal = function()
     local ex = run and run.ex
     if not ex or not ex.reveal or ex.answered then return end
@@ -343,6 +397,7 @@ Reveal = function()
     card.hear:SetLabel("Play again"); card.hear:Show()
     card.yes:SetLabel("I said it right"); card.no:SetLabel("Not yet")
     card.yes:Show(); card.no:Show()
+    Flow()
     ns.Speech.Say(ex.say)
 end
 
@@ -381,11 +436,13 @@ Answer = function(what)
             or ("Answer: %s  ·  %s"):format(it.s or "", it.m or ""))
         card.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
+    -- (you pressed a choice: the right answer is said)
     if not ex.self and ns.Voice(it) then ns.Speech.Say(ns.Voice(it)) end
     ns.Touch()
     card.next:SetLabel(run.at < #run.list and "Next" or "Done")
     card.next:Show()
     Frame()
+    Flow()
 end
 
 Next = function()
@@ -403,6 +460,7 @@ Next = function()
     card.result:SetText(("+%d XP · see you on the next flight"):format(run.gained)); card.result:Show()
     card.done:Show()
     Frame()
+    Flow()
 end
 
 -- A card's exercise: mostly say-it-aloud; a language's own kinds for things without a meaning

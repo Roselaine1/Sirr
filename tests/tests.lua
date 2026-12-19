@@ -475,6 +475,46 @@ ok(M.soundChannels[#M.soundChannels] == "SFX" and M.FontExists(M.sounds[#M.sound
 for v = 1, 3 do ok(M.FontExists(("Interface\\AddOns\\Sirr\\Sounds\\pageturn_%d.ogg"):format(v)), "pageturn_" .. v .. ".ogg is in Sounds") end
 SirrDB.set.quiz.volume = 0
 
+-- silent until pressed, and small: sized to what it shows
+M.voices = { { voiceID = 3, name = "Microsoft Zira - English" } }
+local function ShowKind(kind)
+    for _ = 1, 200 do
+        ShowQuiz("yy")
+        if Q.Current() and Q.Current().kind == kind then return Q.Current() end
+    end
+end
+local spoken = #M.spoken
+local said = {}
+for _, kind in ipairs({ "say", "mean", "rev" }) do
+    local ex = ShowKind(kind)
+    said[#said + 1] = kind .. "=" .. tostring(ex and #M.spoken - spoken)
+    if not ex or #M.spoken ~= spoken then said.bad = true end
+end
+ok(not said.bad, "showing a quiz says nothing aloud, with a voice there (" .. table.concat(said, ", ") .. ")")
+ShowKind("mean")
+ok(M.Button(SirrPopQuiz, "Hear it") and #M.spoken == spoken, "the voice waits behind Hear it")
+M.Button(SirrPopQuiz, "Hear it"):Click()
+ok(#M.spoken == spoken + 1 and M.Button(SirrPopQuiz, "Play again"), "Hear it speaks, then reads Play again")
+local function Fraction() return SirrPopQuiz:GetHeight() * SirrPopQuiz:GetScale() / UIParent:GetHeight() end
+ShowKind("say")
+local sayH, sayF = SirrPopQuiz:GetHeight(), Fraction()
+ok(SirrPopQuiz:GetWidth() == 340 and sayH >= 150 and sayH <= 240 and sayF <= 1 / 3,
+    ("a say-it-aloud card is small: 340 x %d, %.0f%% of a 1080p screen's height"):format(sayH, sayF * 100))
+spoken = #M.spoken
+M.Button(SirrPopQuiz, "Check"):Click()
+ok(#M.spoken == spoken + 1 and SirrPopQuiz:GetHeight() > sayH and SirrPopQuiz:GetHeight() <= 320 and Fraction() <= 1 / 3,
+    ("Check says it and the card grows to fit the answer (%d high)"):format(SirrPopQuiz:GetHeight()))
+ShowKind("mean")
+local choiceH = SirrPopQuiz:GetHeight()
+ok(choiceH > sayH and choiceH <= 340 and Fraction() <= 1 / 3,
+    ("a four-choice card adds its rows: 340 x %d, %.0f%% of the screen's height"):format(choiceH, Fraction() * 100))
+SirrDB.set.scale = 0.6
+ShowKind("mean")
+ok(Fraction() < 0.25, "Window size makes the card smaller too")
+SirrDB.set.scale = 1
+SirrPopQuiz:Hide()
+M.voices = {}
+
 -- how often: Sometimes 20 minutes, Often 10
 SetIdleOnTaxi(); ShowQuiz(); SirrPopQuiz:Hide()
 M.now = M.now + 11 * 60

@@ -100,6 +100,12 @@ end
 function METHODS:SetFontObject(obj) self.__font = "GameFontObject"; self.__fontObject = obj end
 function METHODS:GetStringHeight() return (self.__fontSize or 14) * 1.4 end
 function METHODS:GetStringWidth() return #(self.__text or "") * 7 end
+-- the text's width on one line: MOCK.measure(font, size, text) when set (the previews measure with
+-- the real font), else a rough guess
+function METHODS:GetUnboundedStringWidth()
+    if M.measure then return M.measure(self.__font, self.__fontSize or 14, self.__text or "") end
+    return #(self.__text or "") * (self.__fontSize or 14) * 0.5
+end
 function METHODS:SetTextColor(r, g, b) self.__color = { r, g, b } end
 function METHODS:SetVertexColor(r, g, b, a) self.__color = { r, g, b, a } end
 function METHODS:SetColorTexture(r, g, b, a) self.__color = { r, g, b, a } end
