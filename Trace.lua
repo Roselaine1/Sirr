@@ -1,12 +1,13 @@
 -- Sirr — the tracing pad. Draw over a faint letter with the mouse (hold the left button). Pick
 -- the letter and its shape (alone, start, middle, end); Undo takes back the last stroke. Start on
 -- the right; body first, dots and marks last. Each traced shape is worth 3 XP.
+-- Part of Arabic: a tab it brings to the book (it reaches the core only through Sirr).
 
 local _, ns = ...
-local U = ns.UI
-local B = ns.Book
+local A = ns.Arabic or {}
+ns.Arabic = A
 local T = {}
-ns.Trace = T
+A.Trace = T
 
 local INK_THICK = 9
 local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask" -- a white disc
@@ -24,12 +25,14 @@ local pool = { lines = {}, dots = {} }
 local function Line()
     local l = table.remove(pool.lines) or pad:CreateLine(nil, "OVERLAY")
     l:SetThickness(INK_THICK)
+    local U = Sirr.UI
     l:SetColorTexture(U.WINE[1], U.WINE[2], U.WINE[3], 0.95)
     l:Show()
     return l
 end
 local function Dot(x, y)
     local d = table.remove(pool.dots) or pad:CreateTexture(nil, "OVERLAY")
+    local U = Sirr.UI
     d:SetTexture(DOT)
     d:SetVertexColor(U.WINE[1], U.WINE[2], U.WINE[3], 0.95)
     d:SetSize(INK_THICK, INK_THICK)
@@ -77,9 +80,10 @@ end
 function T.Move() if drawing then Add(Cursor()) end end
 function T.End() drawing = nil end
 
-local function Page(page, c, f)
+function A.TracePage(page, c, f)
+    local U, B = Sirr.UI, Sirr.Book
     if page.holder then page.holder:Hide() end
-    ns.Practice.Hide()
+    Sirr.Practice.Hide()
     if c then for i, L in ipairs(ns.LETTERS) do if L.c == c then letter = i end end end
     if f then form = f end
     local h = CreateFrame("Frame", nil, page)
@@ -109,10 +113,10 @@ local function Page(page, c, f)
     ghostFrame:SetSize(640 / 2.4, 440 / 2.4)
     ghostFrame:SetPoint("CENTER", pad, "CENTER", 0, 0)
     ghostFrame:SetScale(2.4)
-    pad.ghost = U.Text(ghostFrame, 100, { U.INK[1], U.INK[2], U.INK[3], 0.28 }, "CENTER")
+    pad.ghost = U.TText(ghostFrame, 100, { U.INK[1], U.INK[2], U.INK[3], 0.28 }, "CENTER")
     pad.ghost:SetPoint("CENTER", 0, 6)
     pad.ghost:SetText(L.forms[form])
-    pad.ghost:SetShown(ns.DB().set.guide ~= false)
+    pad.ghost:SetShown(Sirr.S().guide ~= false)
     strokes = {}
     pool = { lines = {}, dots = {} }
     pad:EnableMouse(true)
@@ -127,7 +131,7 @@ local function Page(page, c, f)
     local side = CreateFrame("Frame", nil, h)
     side:SetPoint("TOPLEFT", pad, "TOPRIGHT", 20, 0)
     side:SetSize(300, 440)
-    local which = U.Text(side, 60, U.WINE, "CENTER")
+    local which = U.TText(side, 60, U.WINE, "CENTER")
     which:SetPoint("TOP", 0, 6); which:SetWidth(300)
     which:SetText(L.cs)
     local nm = U.Text(side, 18, U.INK, "CENTER")
@@ -141,12 +145,13 @@ local function Page(page, c, f)
         local b = U.Button(side, FORMS[i], 70, 30, function() form = i; B.Show("trace") end, i == form and "main" or "plain", 14)
         b:SetPoint("TOPLEFT", (i - 1) * 74, -182)
     end
-    local hear = U.Button(side, "Hear it", 140, 32, function() ns.Speech.Say(L.n) end)
+    local hear = U.Button(side, "Hear it", 140, 32, function() Sirr.Speech.Say(L.n) end)
     hear:SetPoint("TOPLEFT", 0, -224)
-    local guide = U.Button(side, ns.DB().set.guide ~= false and "Guide: on" or "Guide: off", 140, 32, function(self)
-        ns.DB().set.guide = ns.DB().set.guide == false
-        pad.ghost:SetShown(ns.DB().set.guide)
-        self:SetLabel(ns.DB().set.guide and "Guide: on" or "Guide: off")
+    local guide = U.Button(side, Sirr.S().guide ~= false and "Guide: on" or "Guide: off", 140, 32, function(self)
+        local s = Sirr.S()
+        s.guide = s.guide == false
+        pad.ghost:SetShown(s.guide)
+        self:SetLabel(s.guide and "Guide: on" or "Guide: off")
     end)
     guide:SetPoint("LEFT", hear, "RIGHT", 10, 0)
     local undo = U.Button(side, "Undo", 140, 32, T.Undo)
@@ -154,7 +159,7 @@ local function Page(page, c, f)
     local clear = U.Button(side, "Clear", 140, 32, T.Clear)
     clear:SetPoint("LEFT", undo, "RIGHT", 10, 0)
     local nextShape = U.Button(side, "Next shape  +3 XP", 290, 40, function()
-        if T.Strokes() > 0 then ns.P().traced = (ns.P().traced or 0) + 1; ns.AddXP(3) end
+        if T.Strokes() > 0 then Sirr.P().traced = (tonumber(Sirr.P().traced) or 0) + 1; Sirr.AddXP(3) end
         if form < 4 then form = form + 1 else letter = letter % 28 + 1; form = 1 end
         B.Show("trace")
     end, "main", 18)
@@ -164,4 +169,3 @@ local function Page(page, c, f)
     tip:SetText(L.j and "Joins on both sides." or "Joins only to the letter before it.")
 end
 
-B.AddPage("trace", "Trace", Page, 40)

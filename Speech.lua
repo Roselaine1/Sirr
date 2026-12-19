@@ -1,13 +1,11 @@
 -- Sirr — the voice: the game's own text-to-speech (the same one accessibility addons use),
--- speaking through a voice installed in Windows. Any Arabic voice works; the settings show which
--- voices the game sees and let you pick one. Volume, speed and mute are in the settings too.
+-- speaking through a voice installed in Windows. Each language names the voices that speak it
+-- (def.voice: parts of their names); the settings show which voices the game sees and let you
+-- pick one. Volume, speed and mute are in the settings too.
 
 local _, ns = ...
 local Sp = {}
 ns.Speech = Sp
-
--- Windows' Arabic voices go by these names (the list's names say "Arabic" too).
-local ARABIC_NAMES = { "arabic", "hoda", "naayf", "salma", "hamed", "zariyah", "shakir", "fatima", "hamdan" }
 
 function Sp.Voices()
     if not (C_VoiceChat and C_VoiceChat.GetTtsVoices) then return {} end
@@ -15,28 +13,25 @@ function Sp.Voices()
     return ok and type(list) == "table" and list or {}
 end
 
-local function IsArabic(v)
+-- Whether a voice speaks the current language (its name holds one of the language's hints).
+local function Fits(v)
+    local def = ns.Lang and ns.Lang()
     local name = string.lower(v.name or "")
-    for _, key in ipairs(ARABIC_NAMES) do
-        if name:find(key, 1, true) then return true end
+    for _, hint in ipairs(def and def.voice or {}) do
+        if name:find(string.lower(hint), 1, true) then return true end
     end
     return false
 end
 
--- The voice that speaks: the one you picked, else the first Arabic voice the game sees.
+-- The voice that speaks: the one you picked, else the first voice the game sees for the language.
 function Sp.Voice()
     local list = Sp.Voices()
     local want = ns.S().voice
     if want then
         for _, v in ipairs(list) do if v.name == want then return v end end
     end
-    for _, v in ipairs(list) do if IsArabic(v) then return v end end
+    for _, v in ipairs(list) do if Fits(v) then return v end end
     return nil
-end
-
-function Sp.HasArabic()
-    for _, v in ipairs(Sp.Voices()) do if IsArabic(v) then return true end end
-    return false
 end
 
 -- Whether listening exercises make sense (a voice to speak, and not muted).
@@ -45,7 +40,7 @@ function Sp.CanSpeak()
     return not s.mute and (s.volume or 0) > 0 and Sp.Voice() ~= nil
 end
 
--- Says an Arabic text (its real spelling, with vowel marks). Returns false when it can't.
+-- Says a text in the language (Arabic: its real spelling, with vowel marks). False when it can't.
 function Sp.Say(text)
     local s = ns.S()
     if s.mute or (s.volume or 0) <= 0 or not text or text == "" then return false end
@@ -86,13 +81,20 @@ end
 function Sp.Status()
     local v = Sp.Voice()
     if ns.S().mute then return "Muted", false end
-    if v then return v.name, IsArabic(v) end
+    if v then return v.name, Fits(v) end
     if #Sp.Voices() == 0 then return "The game sees no voices on this PC", false end
-    return "No Arabic voice found", false
+    local def = ns.Lang and ns.Lang()
+    return ("No %s voice found"):format(def and def.name or "matching"), false
 end
 
-Sp.HELP = "To hear Arabic, add an Arabic voice to Windows: Settings > Time & language > Speech > "
-    .. "Manage voices > Add voices > Arabic. Then restart the game. Every word also shows how it's read, "
-    .. "so the course works without a voice too."
+-- How to add a voice for the language (the settings show it when there's none).
+function Sp.Help()
+    local def = ns.Lang and ns.Lang()
+    if def and def.text.voiceHelp then return def.text.voiceHelp end
+    local name = def and def.name or "the language's"
+    return ("To hear %s, add a %s voice to Windows: Settings > Time & language > Speech > Manage voices > "
+        .. "Add voices > %s. Then restart the game. Every word also shows how it's read, so the course works "
+        .. "without a voice too."):format(name, name, name)
+end
 
 ns.On("VOICE_CHAT_TTS_VOICES_UPDATE", function() ns.Fire("VOICES") end)

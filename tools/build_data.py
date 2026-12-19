@@ -33,6 +33,9 @@ AR_CHAR = re.compile("[" + ARABIC + "]")
 # A run of Arabic: Arabic words (with their marks and punctuation) and the spaces between them.
 AR_RUN = re.compile("[" + ARABIC + "](?:[" + ARABIC + r"!?.,:]|\s(?=[" + ARABIC + "]))*[!?.]?")
 HARAKAT = re.compile("[\u064B-\u065F\u0670]")
+# Latin text and the transliteration letters (ā, ḥ, ṣ, ʿ, ʾ ...), kept in every Sirr font.
+LATIN = set(range(0x20, 0x7F)) | set(range(0xA0, 0x180)) | {0x2BE, 0x2BF, 0x1E0C, 0x1E0D, 0x1E24, 0x1E25,
+        0x1E62, 0x1E63, 0x1E6C, 0x1E6D, 0x1E92, 0x1E93, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026, 0x00B7}
 
 
 def bare(s):
@@ -209,9 +212,7 @@ def make_font(bk):
     tmp = OUT_FONT + ".full.ttf"
     codes = bake(SRC_FONT, bk.words, tmp)
     # keep only what's used: the baked words (and the glyphs they're built from) and Latin text
-    latin = set(range(0x20, 0x7F)) | set(range(0xA0, 0x180)) | {0x2BE, 0x2BF, 0x1E0C, 0x1E0D, 0x1E24, 0x1E25,
-            0x1E62, 0x1E63, 0x1E6C, 0x1E6D, 0x1E92, 0x1E93, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026, 0x00B7}
-    keep = latin | {ord(v) for v in codes.values()}
+    keep = LATIN | {ord(v) for v in codes.values()}
     opts = subset.Options()
     opts.layout_features = []
     opts.name_IDs = ["*"]

@@ -1,6 +1,22 @@
 -- Sirr — the language registry. Each language addon calls Sirr.RegisterLanguage(def) with its
 -- course; the core checks it, indexes it and keeps its progress apart (SirrDB.lang[id]).
 -- A broken definition is refused with a plain reason and never stops the other languages.
+--
+-- A definition: { id, name, units, lessons } and, all optional:
+--   font = path               a font for text in the language (Arabic: its baked glyphs)
+--   voice = { "hint", ... }   parts of Windows voice names that speak it ("Arabic", "Hoda")
+--   kinds[name] = { applies = function(it) -> bool, weight = n, make = function(it, ex) end }
+--                             extra exercise kinds; make fills ex like the core's kinds do
+--                             (ask, big, size, sub, english, hear, say, opts, build, self, reveal)
+--   feedback(it, right) -> text or nil     the line after a wrong answer (core: "Answer: s · t · m")
+--   onAnswer(it, right)                    after every answer (Arabic: scores letters)
+--   sections(lesson, parent, y, width) -> y   drawn on a lesson page before the core's sections
+--   key(text) -> text                      how answers are compared
+--   glyph(lesson or nil) -> shown text     the big picture on the contracts page (nil: all done)
+--   spell(it) -> text                      "Letter by letter" on a word card
+--   tabs = { { key, label, fill(page, ...), order } }   book pages shown while it's current
+--   text = { mark, tagline, spoken, done, speakNote, voiceHelp, sample }   lines for the book
+-- Modules reach the core through the global Sirr (Sirr.UI, Sirr.Book, Sirr.P, Sirr.Speech, ...).
 
 local _, ns = ...
 
@@ -55,6 +71,63 @@ local function Check(def)
     end
 end
 
+local HOOKS = { "feedback", "onAnswer", "sections", "key", "glyph", "spell" }
+local TEXTS = { "mark", "tagline", "spoken", "done", "speakNote", "voiceHelp", "sample" }
+
+-- The optional parts: fonts, voices, hooks, kinds, tabs and texts.
+local function CheckExtras(def)
+    if def.font ~= nil and not IsText(def.font) then return "the font must be a file path" end
+    if def.voice ~= nil then
+        if type(def.voice) ~= "table" then return "voice must be a list of names" end
+        for _, v in ipairs(def.voice) do if not IsText(v) then return "voice must be a list of names" end end
+    end
+    for _, h in ipairs(HOOKS) do
+        if def[h] ~= nil and type(def[h]) ~= "function" then return h .. " must be a function" end
+    end
+    if def.text ~= nil then
+        if type(def.text) ~= "table" then return "text must be a table" end
+        for _, k in ipairs(TEXTS) do
+            if def.text[k] ~= nil and type(def.text[k]) ~= "string" then return "text." .. k .. " must be text" end
+        end
+    end
+    if def.kinds ~= nil then
+        if type(def.kinds) ~= "table" then return "kinds must be a table" end
+        for name, k in pairs(def.kinds) do
+            local at = "kind " .. tostring(name)
+            if type(name) ~= "string" or type(k) ~= "table" then return at .. ": not a kind" end
+            if type(k.applies) ~= "function" then return at .. ": no applies function" end
+            if type(k.make) ~= "function" then return at .. ": no make function" end
+            if k.weight ~= nil and (type(k.weight) ~= "number" or k.weight < 0) then return at .. ": weight must be a number" end
+        end
+    end
+    if def.tabs ~= nil then
+        if type(def.tabs) ~= "table" then return "tabs must be a list" end
+        local keys = {}
+        for i, t in ipairs(def.tabs) do
+            local at = ("tab %d"):format(i)
+            if type(t) ~= "table" or not IsText(t.key) then return at .. ": no key" end
+            at = "tab " .. t.key
+            if not IsText(t.label) then return at .. ": no label" end
+            if type(t.fill) ~= "function" then return at .. ": no fill function" end
+            if t.order ~= nil and type(t.order) ~= "number" then return at .. ": order must be a number" end
+            if keys[t.key] or (ns.Book and ns.Book.IsCorePage(t.key)) then return at .. ": the book already has a page called " .. t.key end
+            keys[t.key] = true
+        end
+    end
+end
+
+-- A module's functions run as safe handlers: one that fails reports once and returns nothing,
+-- and the core carries on with its own default.
+local function Guard(def)
+    for _, h in ipairs(HOOKS) do if def[h] then def[h] = ns.Safe(def[h]) end end
+    for _, k in pairs(def.kinds or {}) do
+        k.applies, k.make = ns.Safe(k.applies), ns.Safe(k.make)
+        k.weight = k.weight or 1
+    end
+    for _, t in ipairs(def.tabs or {}) do t.fill = ns.Safe(t.fill); t.order = t.order or 45 end
+    def.text = def.text or {}
+end
+
 -- === INDEXING ==========================================================================
 -- Every item by id (the lesson that teaches it first), every lesson by id, and the words:
 -- everything but the letters, first occurrence only (for the dictionary and wrong answers).
@@ -66,9 +139,10 @@ local function Index(def)
         for _, it in ipairs(lesson.items) do
             it.lesson = lesson.id
             it.speak = lesson.speak
+            if it.m and not it.t then it.t = it.a end   -- how it's read: its own text, unless given
             if not def.items[it.id] then
                 def.items[it.id] = it
-                if it.k ~= "L" then table.insert(def.words, it) end
+                if it.m then table.insert(def.words, it) end
             end
         end
     end
@@ -81,29 +155,20 @@ function ns.Lang()
     return (set and ns.LANG[set.lang]) or ns.Langs[1]
 end
 
--- The parts of the book still read the course from ns.ITEMS, ns.LESSON, ns.LESSONS, ns.WORDS and
--- ns.UNITS: point them at the current language.
-function ns.UseLang()
-    local def = ns.Lang()
-    if not def then return end
-    ns.ITEMS, ns.LESSON, ns.LESSONS, ns.WORDS, ns.UNITS = def.items, def.lesson, def.lessons, def.words, def.units
-end
-
 function ns.SetLang(id)
     if not ns.LANG[id] then return end
     if type(SirrDB) == "table" and type(SirrDB.set) == "table" then SirrDB.set.lang = id end
-    ns.UseLang()
     ns.Fire("LANG")
 end
 
 -- === THE ONE GLOBAL ======================================================================
 local function Register(def)
-    local why = Check(def)
+    local why = Check(def) or CheckExtras(def)
     if why then return false, why end
+    Guard(def)
     Index(def)
     table.insert(ns.Langs, def)
     ns.LANG[def.id] = def
-    ns.UseLang()
     return true
 end
 
@@ -115,7 +180,22 @@ Sirr = {
         if ok and done then return true end
         why = ok and why or ("could not be loaded: " .. tostring(done))
         local id = type(def) == "table" and def.id
-        table.insert(ns.Failed, { id = type(id) == "string" and id or "?", reason = why })
+        local name = type(def) == "table" and def.name
+        table.insert(ns.Failed, { id = type(id) == "string" and id or "?", name = IsText(name) and name or nil, reason = why })
         return false, why
     end,
 }
+
+-- What a module may use of the core (looked up when asked, so later files' parts are there).
+local API = { UI = "UI", Book = "Book", Speech = "Speech", Practice = "Practice", P = "P", S = "S", AddXP = "AddXP",
+    Shuffle = "Shuffle", Pick = "Pick", Voice = "Voice", Lang = "Lang" }
+setmetatable(Sirr, { __index = function(_, k) return API[k] and ns[API[k]] end })
+
+-- "Sirr: the Spanish module couldn't load (lesson e2, item 3: no meaning)", one per refused module.
+function ns.FailedLines()
+    local out = {}
+    for _, f in ipairs(ns.Failed) do
+        out[#out + 1] = ("Sirr: the %s module couldn't load (%s)"):format(f.name or f.id, f.reason)
+    end
+    return out
+end

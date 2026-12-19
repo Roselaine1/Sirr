@@ -11,11 +11,14 @@ local B = ns.Book
 
 local function Run(page, ids, scheduled, today, kinds)
     if page.holder then page.holder:Hide() end
+    local items = ns.Lang().items
     local list = {}
     for _, id in ipairs(ids) do
-        local it = ns.ITEMS[id]
-        list[#list + 1] = ns.Practice.Make(it, kinds and ns.Pick(kinds(it)) or nil)
+        local it = items[id]
+        local ex = it and ns.Practice.Make(it, kinds and ns.Pick(kinds(it)) or nil)
+        if ex then list[#list + 1] = ex end
     end
+    if #list == 0 then return B.Show("review") end
     local gained = 0
     ns.Practice.Start(page, list, {
         noRetry = true,
@@ -63,6 +66,7 @@ local function Page(page, mode)
     about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6); about:SetWidth(900)
     about:SetText("Everything from fulfilled contracts goes into this deck. Cards you get right come back later and later; cards you miss come back tomorrow.")
     local db = ns.P()
+    local items = ns.Lang().items
     local due = ns.Due()
     local size = ns.DeckSize()
     if size == 0 then
@@ -77,7 +81,7 @@ local function Page(page, mode)
     local well = 0
     local boxes = { 0, 0, 0, 0, 0, 0 }
     for id, card in pairs(db.srs) do
-        if ns.ITEMS[id] then
+        if items[id] then
             local b = math.min(5, card.b)
             boxes[b + 1] = boxes[b + 1] + 1
             if b >= 4 then well = well + 1 end
@@ -113,14 +117,14 @@ local function Page(page, mode)
     go:SetEnabled(#due > 0)
     local extra = U.Button(h, "Extra practice (any 10)", 240, 42, function()
         local all = {}
-        for id in pairs(db.srs) do if ns.ITEMS[id] then all[#all + 1] = id end end
+        for id in pairs(db.srs) do if items[id] then all[#all + 1] = id end end
         table.sort(all)
         Run(page, { unpack(ns.Shuffle(all), 1, math.min(10, #all)) }, false)
     end, "plain", 18)
     extra:SetPoint("LEFT", go, "RIGHT", 14, 0)
     local spoken = {}
     for id in pairs(db.srs) do
-        local it = ns.ITEMS[id]
+        local it = items[id]
         if it and it.speak then spoken[#spoken + 1] = id end
     end
     table.sort(spoken)

@@ -5,7 +5,16 @@
 
 local addonName, ns = ...
 ns.NAME = addonName
-ns.FONT = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\SirrNaskh.ttf"
+
+-- === FONTS ==========================================================================
+-- Sirr's own text (Latin with the transliteration letters: ā, ḥ, ʿ ...) is Fonts\SirrText.ttf.
+-- Text in the language being learnt uses the language's font (Arabic: its baked glyphs).
+local TEXT_FONT = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\SirrText.ttf"
+function ns.TextFont() return TEXT_FONT end
+function ns.TargetFont()
+    local def = ns.Lang and ns.Lang()
+    return def and def.font or TEXT_FONT
+end
 
 -- === SAFE HANDLERS ===================================================================
 -- A handler that fails reports its first error and stays quiet after that, so one broken part
@@ -44,7 +53,7 @@ local PROGRESS = {
     xp = 0,
     done = {},          -- [lesson id] = true
     srs = {},           -- [item id] = { b = box, d = day it's due }
-    known = {},         -- [letter] = how many times in a row you've got it right (letter mastery)
+    known = {},         -- [thing] = right answers in a row, for a language's own scores (Arabic: letters)
     streak = { d = 0, n = 0 },
     traced = 0,
 }
@@ -74,22 +83,39 @@ end
 function ns.DB() return SirrDB end
 function ns.S() return SirrDB.set end
 
+-- A language's progress is checked once (when the save loads, or when first used): missing or
+-- wrongly typed fields get their defaults, review cards that aren't cards go, broken ones are mended.
+local checked = setmetatable({}, { __mode = "k" })
+local function Check(p)
+    if checked[p] then return p end
+    Fill(p, PROGRESS)
+    for id, card in pairs(p.srs) do
+        if type(card) ~= "table" then
+            p.srs[id] = nil
+        else
+            if type(card.b) ~= "number" then card.b = 0 end
+            if type(card.d) ~= "number" then card.d = ns.Today() end
+        end
+    end
+    checked[p] = true
+    return p
+end
+
 -- The progress of the current language (or of the language id). With no language yet, a blank
 -- one that isn't saved, so nothing breaks.
+local blank
 function ns.P(id)
     if not id then
         local def = ns.Lang and ns.Lang()
         id = def and def.id
     end
     if not id or type(SirrDB) ~= "table" or type(SirrDB.lang) ~= "table" then
-        local blank = {}
-        Fill(blank, PROGRESS)
+        blank = blank or Check({})
         return blank
     end
     local p = SirrDB.lang[id]
     if type(p) ~= "table" then p = {}; SirrDB.lang[id] = p end
-    Fill(p, PROGRESS)
-    return p
+    return Check(p)
 end
 
 -- Starts the current language over (settings and other languages stay).
@@ -101,7 +127,7 @@ end
 -- The save from before languages (Sirr 1.x, Arabic only) moves under lang.ar, once.
 local OLD_KEYS = { "xp", "done", "srs", "known", "streak", "traced" }
 local function Migrate(db)
-    if db.v ~= nil then return end
+    if type(db.v) == "number" then return end   -- already migrated
     local old
     for _, k in ipairs(OLD_KEYS) do if db[k] ~= nil then old = true end end
     if old then
@@ -115,26 +141,18 @@ local function Migrate(db)
     db.v = VERSION
 end
 
--- What the voice reads for an item: Egyptian words with ق get a spelling with ء (said as a catch).
+-- What the voice reads for an item: its own voice spelling if it has one (Arabic: Egyptian words
+-- with ق get a spelling with ء, said as a catch), else its text.
 function ns.Voice(it) return it.v or it.a end
 
--- Arabic without its vowel marks (fatḥa, kasra, ḍamma, sukūn, shadda, tanwīn, dagger alif) and tatweel.
-function ns.Bare(s)
-    return (s:gsub("\217[\139-\159]", ""):gsub("\217\176", ""):gsub("\217\128", ""))
-end
-
--- A text for comparing answers: no vowel marks, punctuation or spaces (so "lā." and "lā" match).
+-- A text for comparing answers (so "Si, gracias." and "si gracias" match): the language's own
+-- way if it has one (Arabic leaves out vowel marks), else lower case without punctuation or spaces.
 function ns.Key(s)
-    return (ns.Bare(s):gsub("\216[\140\155\159]", ""):gsub("[%p%s]", ""))
-end
-
--- The letters of a text, one by one (UTF-8 characters, spaces left out).
-function ns.Chars(s)
-    local out = {}
-    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        if ch ~= " " then out[#out + 1] = ch end
-    end
-    return out
+    s = s or ""
+    local def = ns.Lang and ns.Lang()
+    local k = def and def.key and def.key(s)
+    if type(k) == "string" then return k end
+    return (s:lower():gsub("[%p%s]", ""))
 end
 
 -- === DAYS AND STREAK =================================================================
@@ -180,13 +198,14 @@ ns.TODAY_REVIEWS = 20   -- reviews in "today's session" (about ten minutes), bef
 function ns.AddToDeck(lesson)
     local tomorrow, srs = ns.Today() + 1, ns.P().srs
     for _, it in ipairs(lesson.items) do
-        if not srs[it.id] then srs[it.id] = { b = 0, d = tomorrow } end
+        if type(srs[it.id]) ~= "table" then srs[it.id] = { b = 0, d = tomorrow } end
     end
 end
 
 function ns.Reviewed(id, right)
     local card = ns.P().srs[id]
-    if not card then return end
+    if type(card) ~= "table" then return end
+    if type(card.b) ~= "number" then card.b = 0 end
     card.b = right and card.b + 1 or 0
     card.d = ns.Today() + INTERVALS[math.min(#INTERVALS, card.b + 1)]
 end
@@ -218,16 +237,11 @@ function ns.NextLesson()
     end
 end
 
-function ns.LetterScore(c, right)
-    local k = ns.P().known
-    k[c] = right and (k[c] or 0) + 1 or math.max(0, (k[c] or 0) - 1)
-end
-
 -- === LITTLE SIGNALS BETWEEN PARTS ===================================================
 local listeners = {}
 function ns.Listen(what, fn)
     listeners[what] = listeners[what] or {}
-    table.insert(listeners[what], fn)
+    table.insert(listeners[what], ns.Safe(fn))
 end
 function ns.Fire(what, ...)
     for _, fn in ipairs(listeners[what] or {}) do fn(...) end
@@ -239,7 +253,9 @@ ns.On("ADDON_LOADED", function(_, name)
     SirrDB = type(SirrDB) == "table" and SirrDB or {}
     Migrate(SirrDB)
     Fill(SirrDB, DEFAULTS)
-    if ns.UseLang then ns.UseLang() end
+    for id, p in pairs(SirrDB.lang) do
+        if type(p) == "table" then Check(p) else SirrDB.lang[id] = nil end
+    end
     ns.Fire("LOADED")
 end)
 

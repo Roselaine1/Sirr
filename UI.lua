@@ -1,7 +1,7 @@
 -- Sirr — the book: its window, tabs, and the small pieces every page is built from.
--- Text that may hold Arabic always uses the addon's own font (Fonts\SirrNaskh.ttf), where every
--- Arabic word of the course is ready-typeset. The window fits your screen (a 4K TV included),
--- and Window size in the settings makes it bigger or smaller.
+-- Sirr's own text is written in Fonts\SirrText.ttf (ns.TextFont); text in the language being learnt
+-- in the language's font (ns.TargetFont: Arabic's has every word of its course ready-typeset).
+-- The window fits your screen (a 4K TV included), and Window size in the settings changes it.
 
 local _, ns = ...
 local U = {}
@@ -26,13 +26,26 @@ end
 
 function U.Text(parent, size, color, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
-    if not fs:SetFont(ns.FONT, size or 16, "") then fs:SetFontObject(GameFontHighlight) end
+    fs.size = size or 16
+    if not fs:SetFont(ns.TextFont(), fs.size, "") then fs:SetFontObject(GameFontHighlight) end
     local c = color or U.INK
     fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
     fs:SetJustifyH(justify or "LEFT")
     fs:SetJustifyV("TOP")
     fs:SetWordWrap(true)
     return fs
+end
+
+-- Puts a text in the font of the language being learnt (or back in Sirr's own), at its size or a new one.
+function U.Target(fs, size, own)
+    fs.size = size or fs.size or 16
+    fs:SetFont(own and ns.TextFont() or ns.TargetFont(), fs.size, "")
+    return fs
+end
+
+-- A text in the language being learnt.
+function U.TText(parent, size, color, justify)
+    return U.Target(U.Text(parent, size, color, justify))
 end
 
 function U.Border(f, r, g, b, a, size)
@@ -148,10 +161,21 @@ local function Fit()
 end
 B.Fit = Fit
 
--- A page: key, its tab's label (nil: no tab), and fn(page frame, ...) that fills it.
+-- A core page: key, its tab's label (nil: no tab), and fn(page frame, ...) that fills it.
 function B.AddPage(key, label, fill, order)
     pages[key] = { key = key, label = label, fill = fill, order = order or 50 }
 end
+function B.IsCorePage(key) return pages[key] ~= nil end
+
+-- A page by key: the core's, or a tab of the current language.
+local function Page(key)
+    local def = ns.Lang()
+    if not def then return key == "nolang" and pages.nolang or nil end
+    if key == "nolang" then return nil end
+    if pages[key] then return pages[key] end
+    for _, t in ipairs(def.tabs or {}) do if t.key == key then return t end end
+end
+function B.HasPage(key) return Page(key) ~= nil end
 
 local function Header()
     local h = CreateFrame("Frame", nil, book)
@@ -164,10 +188,11 @@ local function Header()
     h:SetScript("OnDragStop", function() book:StopMovingOrSizing() end)
     book.title = U.Text(h, 34, U.GOLD)
     book.title:SetPoint("TOPLEFT", 22, -14)
-    book.title:SetText("Sirr  " .. (ns.UI_AR["سِرّ"] or ""))
+    book.title:SetText("Sirr")
+    book.mark = U.Text(h, 34, U.GOLD)        -- the language's own word for it (Arabic: سِرّ)
+    book.mark:SetPoint("LEFT", book.title, "RIGHT", 14, 0)
     book.sub = U.Text(h, 14, { 0.85, 0.75, 0.62 })
     book.sub:SetPoint("TOPLEFT", book.title, "BOTTOMLEFT", 2, -2)
-    book.sub:SetText("The secret script: Arabic, one contract at a time")
     book.rank = U.Text(h, 16, { 0.97, 0.9, 0.78 }, "RIGHT")
     book.rank:SetPoint("TOPRIGHT", -60, -16)
     book.bar = U.Tex(h, "ARTWORK", 1, 1, 1, 0.12)
@@ -184,6 +209,10 @@ end
 
 function B.UpdateHeader()
     if not book then return end
+    local def = ns.Lang()
+    U.Target(book.mark)
+    book.mark:SetText(def and def.text.mark or "")
+    book.sub:SetText(def and (def.text.tagline or (def.name .. ", one contract at a time")) or "Learn a language, one contract at a time")
     local db = ns.P()
     local lv = ns.Level()
     book.rank:SetText(("Level %d  ·  %s"):format(lv, ns.Rank()))
@@ -192,12 +221,32 @@ function B.UpdateHeader()
     local due = #ns.Due()
     book.meta:SetText(("%d XP  ·  %s  ·  %s"):format(db.xp, streak > 0 and (streak .. "-day streak") or "no streak yet",
         due > 0 and (due .. " to review") or "review up to date"))
-    for key, t in pairs(tabs) do
-        if key == "review" then t:SetLabel(due > 0 and ("Review (" .. due .. ")") or "Review") end
-    end
+    if tabs.review then tabs.review:SetLabel(due > 0 and ("Review (" .. due .. ")") or "Review") end
 end
 
-local function TabLook()
+-- The tab row: the core's tabs and the current language's, in order (none without a language).
+local function Tabs()
+    local list = {}
+    if ns.Lang() then
+        for _, p in pairs(pages) do if p.label then list[#list + 1] = p end end
+        for _, t in ipairs(ns.Lang().tabs or {}) do list[#list + 1] = t end
+    end
+    table.sort(list, function(a, b) return a.order < b.order end)
+    for _, t in pairs(tabs) do t:Hide() end
+    local x = 20
+    for _, p in ipairs(list) do
+        local t = tabs[p.key]
+        if not t then
+            local key = p.key
+            t = U.Button(book, p.label, 150, 34, function() B.Show(key) end, "tab", 17)
+            tabs[key] = t
+        end
+        t:SetLabel(p.label)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", x, -100)
+        t:Show()
+        x = x + 156
+    end
     for key, t in pairs(tabs) do
         local on = key == current or (key == "contracts" and (current == "lesson" or current == "practice"))
         t.bg:SetVertexColor(on and U.PAPER[1] or 0.22, on and U.PAPER[2] or 0.14, on and U.PAPER[3] or 0.14, 1)
@@ -221,30 +270,11 @@ local function Build()
     U.Border(book, U.GOLD[1], U.GOLD[2], U.GOLD[3], 0.7, 2)
     Header()
 
-    -- the tabs
-    local list = {}
-    for _, p in pairs(pages) do if p.label then list[#list + 1] = p end end
-    table.sort(list, function(a, b) return a.order < b.order end)
-    local x = 20
-    for _, p in ipairs(list) do
-        local t = U.Button(book, p.label, 150, 34, function() B.Show(p.key) end, "tab", 17)
-        t:SetPoint("TOPLEFT", x, -100)
-        tabs[p.key] = t
-        x = x + 156
-    end
-
     content = CreateFrame("Frame", nil, book)
     content:SetPoint("TOPLEFT", 14, -134)
     content:SetPoint("BOTTOMRIGHT", -14, 14)
     local paper = U.Tex(content, "BACKGROUND", U.PAPER[1], U.PAPER[2], U.PAPER[3], 1)
     paper:SetAllPoints()
-    for key, p in pairs(pages) do
-        local f = CreateFrame("Frame", nil, content)
-        f:SetAllPoints(content)
-        f:Hide()
-        p.frame = f
-        p.key = key
-    end
 
     book:SetScript("OnShow", function() Fit(); B.UpdateHeader() end)
     book:SetScript("OnHide", function() ns.Speech.Stop() end)
@@ -253,17 +283,32 @@ local function Build()
     ns.On("UI_SCALE_CHANGED", Fit)
 end
 
--- Shows a page (and fills it again, so it's always up to date).
+-- Every page frame made so far (core pages and every language's tabs), to hide the others.
+local frames = {}
+local function FrameOf(p)
+    if not p.frame then
+        p.frame = CreateFrame("Frame", nil, content)
+        p.frame:SetAllPoints(content)
+        p.frame:Hide()
+        frames[#frames + 1] = p.frame
+    end
+    return p.frame
+end
+
+-- Shows a page (and fills it again, so it's always up to date). With no language loaded, every
+-- page is the "install a language" page.
 function B.Show(key, ...)
     if not book then Build() end
-    local p = pages[key]
+    if not ns.Lang() then key = "nolang" end
+    local p = Page(key)
     if not p then return end
-    for _, other in pairs(pages) do if other.frame and other ~= p then other.frame:Hide() end end
+    local f = FrameOf(p)
+    for _, other in ipairs(frames) do if other ~= f then other:Hide() end end
     current = key
-    p.frame:Show()
-    p.fill(p.frame, ...)
+    f:Show()
+    p.fill(f, ...)
     if not book:IsShown() then book:Show() end
-    TabLook()
+    Tabs()
     B.UpdateHeader()
 end
 
@@ -275,4 +320,32 @@ function B.IsOpen() return book and book:IsShown() or false end
 function B.Current() return current end
 function B.Frame() return book end
 
+-- Core alone (or every module refused): say how to add a language, and why a module didn't load.
+B.AddPage("nolang", nil, function(page)
+    if page.holder then page.holder:Hide() end
+    local h = CreateFrame("Frame", nil, page)
+    h:SetAllPoints()
+    page.holder = h
+    local title = U.Text(h, 30, U.INK)
+    title:SetPoint("TOPLEFT", 40, -40)
+    title:SetText("Install a language")
+    local about = U.Text(h, 18, U.INK)
+    about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -14); about:SetWidth(900)
+    about:SetText("Sirr is the book; each language is its own addon. Clone a language module (for example "
+        .. "Sirr_Arabic) into the AddOns folder next to Sirr with GitHub Desktop, then restart the game.")
+    local why = U.Text(h, 17, U.BAD)
+    why:SetPoint("TOPLEFT", about, "BOTTOMLEFT", 0, -24); why:SetWidth(900)
+    why:SetText(table.concat(ns.FailedLines(), "\n"))
+end)
+
+-- A new language: the same page again, in that language (a lesson page goes back to the map).
+ns.Listen("LANG", function()
+    if not book then return end
+    if not B.HasPage(current) then current = nil end
+    if book:IsShown() then
+        B.Show(current and current ~= "lesson" and current or "contracts")
+    else
+        Tabs()
+    end
+end)
 ns.Listen("XP", function() B.UpdateHeader() end)

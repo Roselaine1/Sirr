@@ -7,7 +7,6 @@
 ## SavedVariables: SirrDB
 ## AddonCompartmentFunc: Sirr_OnCompartmentClick
 
-Data.lua
 Core.lua
 Registry.lua
 Speech.lua
@@ -15,9 +14,11 @@ UI.lua
 Practice.lua
 Contracts.lua
 Review.lua
-Letters.lua
-Trace.lua
 Dictionary.lua
 Settings.lua
 Minimap.lua
+# Arabic (moves to its own module, Sirr_Arabic)
+Data.lua
+Letters.lua
+Trace.lua
 Arabic.lua

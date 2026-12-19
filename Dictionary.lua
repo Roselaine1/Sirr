@@ -22,7 +22,8 @@ end
 function D.Find(q)
     local fq = D.Fold(q or "")
     local out = {}
-    for _, it in ipairs(ns.WORDS) do
+    local def = ns.Lang()
+    for _, it in ipairs(def and def.words or {}) do
         if fq == "" or D.Fold(it.t):find(fq, 1, true) or it.m:lower():find(fq, 1, true) then out[#out + 1] = it end
     end
     return out
@@ -36,13 +37,13 @@ local function Row(sc, i)
     row:SetSize(960, 60)
     local line = U.Tex(row, "ARTWORK", U.INK[1], U.INK[2], U.INK[3], 0.12)
     line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
-    row.ar = U.Text(row, 30, U.INK, "RIGHT")
+    row.ar = U.TText(row, 30, U.INK, "RIGHT")
     row.ar:SetPoint("LEFT", 0, 0); row.ar:SetWidth(300)
     row.tr = U.Text(row, 17, U.WINE)
     row.tr:SetPoint("LEFT", 330, 8); row.tr:SetWidth(230)
     row.m = U.Text(row, 16, U.INK)
     row.m:SetPoint("LEFT", 570, 8); row.m:SetWidth(270)
-    row.from = U.Text(row, 13, U.FADED)
+    row.from = U.TText(row, 13, U.FADED)
     row.from:SetPoint("TOPLEFT", row.m, "BOTTOMLEFT", 0, -2); row.from:SetWidth(270)
     row.hear = U.Button(row, "Hear", 80, 28, function(self) ns.Speech.Say(ns.Voice(self:GetParent().item)) end)
     row.hear:SetPoint("RIGHT", -8, 0)
@@ -57,10 +58,12 @@ local function Fill(sc)
         row.item = it
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -(i - 1) * 64)
+        U.Target(row.ar)     -- the language may have changed since the row was made
+        U.Target(row.from)
         row.ar:SetText(it.s)
         row.tr:SetText(it.t)
         row.m:SetText(it.m)
-        local L = ns.LESSON[it.lesson]
+        local L = ns.Lang().lesson[it.lesson]
         row.from:SetText(("Contract %d  ·  %s"):format(L.i, L.t))
         row:Show()
     end

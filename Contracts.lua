@@ -1,8 +1,7 @@
 -- Sirr — contracts: the course. Each lesson is a contract from Zahra, a fence who trades in
--- secrets and wants you able to read them. A contract teaches first (letters with their sounds,
--- shapes and a tip; words with how they're read; or a short conversation), then tests you.
--- Fulfil it and its words go into your review deck.
--- Speaking contracts (Egyptian) and reading contracts (the script, standard Arabic) alternate.
+-- secrets and wants you able to read them. A contract teaches first (words with how they're read,
+-- phrases to say, or a short conversation; a language can add its own sections before them, like
+-- Arabic's letter cards), then tests you. Fulfil it and its words go into your review deck.
 
 local _, ns = ...
 local U = ns.UI
@@ -20,6 +19,7 @@ local function MapPage(page)
     local h = CreateFrame("Frame", nil, page)
     h:SetAllPoints()
     page.holder = h
+    local def = ns.Lang()
     local db = ns.P()
     local nextL = ns.NextLesson()
     local due = #ns.Due()
@@ -29,29 +29,27 @@ local function MapPage(page)
     hero:SetPoint("TOPLEFT", 18, -18)
     local who = U.Text(hero, 15, U.FADED)
     who:SetPoint("TOPLEFT", 18, -16); who:SetWidth(296)
-    local title = U.Text(hero, 26, U.INK)
+    -- (a lesson's title, subtitle and note may hold words of the language: its font)
+    local title = U.TText(hero, 26, U.INK)
     title:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -8); title:SetWidth(296)
-    local sub = U.Text(hero, 18, U.FADED)
+    local sub = U.TText(hero, 18, U.FADED)
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6); sub:SetWidth(296)
-    local glyph = U.Text(hero, 60, U.WINE, "CENTER")
+    local glyph = U.TText(hero, 60, U.WINE, "CENTER")
     glyph:SetPoint("TOP", 0, -200); glyph:SetWidth(310)
     local go = U.Button(hero, "", 240, 40, nil, "main", 18)
     go:SetPoint("BOTTOM", 0, 110)
     local rev = U.Button(hero, "", 240, 34, function() B.Show("review", "today") end)
     rev:SetPoint("TOP", go, "BOTTOM", 0, -10)
     if nextL then
-        who:SetText(("Contract %d of %d  ·  from %s, the fence"):format(nextL.i, #ns.LESSONS, FENCE))
+        who:SetText(("Contract %d of %d  ·  from %s, the fence"):format(nextL.i, #def.lessons, FENCE))
         title:SetText(nextL.t)
         sub:SetText(nextL.sub)
-        local big = {}
-        for _, c in ipairs(nextL.letters) do big[#big + 1] = ns.ALONE[c] end
-        if #big > 0 then
-            local rtl = {}
-            for i = #big, 1, -1 do rtl[#rtl + 1] = big[i] end
-            glyph:SetText(table.concat(rtl, "  "))
+        local own = def.glyph and def.glyph(nextL)
+        if type(own) == "string" then
+            glyph:SetText(own)
         else
-            glyph:SetText(nextL.items[1].s)
-            glyph:SetFont(ns.FONT, 54, "")
+            glyph:SetText(nextL.items[1].s or "")
+            U.Target(glyph, 54)
         end
         go:SetLabel(not next(db.done) and "Start the course" or due > 0 and "Today's session" or "Take the contract")
         go:SetScript("OnClick", function()
@@ -59,9 +57,10 @@ local function MapPage(page)
         end)
     else
         who:SetText("Every contract fulfilled")
-        title:SetText("You can read the secret script.")
+        title:SetText(def.text.done or "You've finished the course.")
         sub:SetText("Keep your review deck going so it sticks, and replay any contract.")
-        glyph:SetText(ns.UI_AR["مَبْرُوك"] or "")
+        local own = def.glyph and def.glyph(nil)
+        glyph:SetText(type(own) == "string" and own or "")
         go:SetLabel("Review the deck")
         go:SetScript("OnClick", function() B.Show("review") end)
     end
@@ -76,9 +75,17 @@ local function MapPage(page)
     sc:SetPoint("BOTTOMRIGHT", -18, 18)
     sc.child:SetWidth(620)
     local y = 0
-    for ui, unit in ipairs(ns.UNITS) do
+    -- modules that couldn't load, by name and why
+    local failed = ns.FailedLines()
+    if #failed > 0 then
+        local why = U.Text(sc.child, 15, U.BAD)
+        why:SetPoint("TOPLEFT", 0, 0); why:SetWidth(600)
+        why:SetText(table.concat(failed, "\n"))
+        y = y + (why:GetStringHeight() or 20) * #failed + 12
+    end
+    for ui, unit in ipairs(def.units) do
         local done, total = 0, 0
-        for _, L in ipairs(ns.LESSONS) do
+        for _, L in ipairs(def.lessons) do
             if L.u == ui then total = total + 1; if db.done[L.id] then done = done + 1 end end
         end
         local head = U.Text(sc.child, 22, U.WINE)
@@ -91,11 +98,12 @@ local function MapPage(page)
         line:SetPoint("TOPLEFT", 0, -y - 32); line:SetSize(600, 2)
         y = y + 42
         local col = 0
-        for _, L in ipairs(ns.LESSONS) do
+        for _, L in ipairs(def.lessons) do
             if L.u == ui then
                 local state = db.done[L.id] and "done" or (L == nextL and "next" or "later")
                 local b = U.Button(sc.child, "", 292, 64, function() B.Show("lesson", L.id) end)
                 b:SetPoint("TOPLEFT", col * 302, -y)
+                U.Target(b.text)
                 b.text:ClearAllPoints()
                 b.text:SetPoint("TOPLEFT", 10, -8); b.text:SetPoint("RIGHT", -10, 0)
                 b.text:SetJustifyH("LEFT")
@@ -116,50 +124,6 @@ end
 
 -- === A LESSON ==========================================================================
 
--- How a word sounds, letter by letter: "خ kh · ن n · ج j · ر r".
-function C.Sounds(it)
-    local parts = {}
-    for _, ch in ipairs(ns.Chars(ns.Bare(it.a))) do
-        local L = ns.LETTER[ch]
-        local E = ns.EXTRA[ch]
-        local shown = ns.ALONE[ch]
-        if L then parts[#parts + 1] = shown .. " " .. L.t
-        elseif E then parts[#parts + 1] = shown .. " " .. E.t
-        end
-    end
-    return table.concat(parts, "  ·  ")
-end
-
-local LETTER_CARD_H = 420
-local function LetterCard(parent, L, w)
-    local card = U.Card(parent, w, LETTER_CARD_H)
-    local big = U.Text(card, 64, U.WINE, "CENTER")
-    big:SetPoint("TOP", 0, 0); big:SetWidth(w - 20)
-    big:SetText(L.cs)
-    local name = U.Text(card, 17, U.INK, "CENTER")
-    name:SetPoint("TOP", 0, -112); name:SetWidth(w - 20)
-    name:SetText(("%s  ·  %s  ·  sounds like  %s"):format(L.name, L.ns, L.t))
-    -- its four shapes, right to left like the script
-    local labels = { "alone", "start", "middle", "end" }
-    local cell = (w - 24) / 4
-    for i = 1, 4 do
-        local f = U.Text(card, 32, U.INK, "CENTER")
-        f:SetPoint("TOPRIGHT", -12 - (i - 1) * cell, -146); f:SetWidth(cell)
-        f:SetText(L.forms[i])
-        local l = U.Text(card, 12, U.FADED, "CENTER")
-        l:SetPoint("TOPRIGHT", -12 - (i - 1) * cell, -206); l:SetWidth(cell)
-        l:SetText(labels[i])
-    end
-    local tip = U.Text(card, 15, U.INK)
-    tip:SetPoint("TOPLEFT", 12, -236); tip:SetWidth(w - 24)
-    tip:SetText(L.tip)
-    local hear = U.Button(card, "Hear it", 100, 28, function() ns.Speech.Say(L.n) end)
-    hear:SetPoint("BOTTOMLEFT", 12, 10)
-    local trace = U.Button(card, "Trace it", 100, 28, function() B.Show("trace", L.c, 1) end)
-    trace:SetPoint("LEFT", hear, "RIGHT", 8, 0)
-    return card
-end
-
 -- Plays a phrase three times with pauses, for saying it along with the voice.
 function C.Shadow(it)
     local v = ns.Voice(it)
@@ -169,7 +133,7 @@ end
 local PHRASE_CARD_H = 230
 local function PhraseCard(parent, it, w)
     local card = U.Card(parent, w, PHRASE_CARD_H)
-    local ar = U.Text(card, 34, U.INK, "CENTER")
+    local ar = U.TText(card, 34, U.INK, "CENTER")
     ar:SetPoint("TOP", 0, 0); ar:SetWidth(w - 20)
     ar:SetText(it.s)
     local tr = U.Text(card, 18, U.WINE, "CENTER")
@@ -179,7 +143,7 @@ local function PhraseCard(parent, it, w)
     m:SetPoint("TOP", 0, -92); m:SetWidth(w - 20)
     m:SetText(it.m)
     if it.f then
-        local f = U.Text(card, 24, U.FADED, "CENTER")
+        local f = U.TText(card, 24, U.FADED, "CENTER")
         f:SetPoint("TOP", 0, -118); f:SetWidth(w - 20)
         f:SetText("Written:  " .. it.f)
     end
@@ -193,7 +157,7 @@ end
 local WORD_CARD_H = 230
 local function WordCard(parent, it, w)
     local card = U.Card(parent, w, WORD_CARD_H)
-    local ar = U.Text(card, 38, U.INK, "CENTER")
+    local ar = U.TText(card, 38, U.INK, "CENTER")
     ar:SetPoint("TOP", 0, 0); ar:SetWidth(w - 20)
     ar:SetText(it.s)
     local tr = U.Text(card, 18, U.WINE, "CENTER")
@@ -202,23 +166,28 @@ local function WordCard(parent, it, w)
     local m = U.Text(card, 16, U.INK, "CENTER")
     m:SetPoint("TOP", 0, -100); m:SetWidth(w - 20)
     m:SetText(it.m)
-    local sounds = U.Text(card, 17, U.FADED, "CENTER")
-    sounds:SetPoint("TOP", 0, -130); sounds:SetWidth(w - 20)
-    sounds:SetText(C.Sounds(it))
-    sounds:Hide()
     local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMLEFT", 10, 8)
-    local how = U.Button(card, "Letter by letter", 150, 26, function(self)
-        sounds:SetShown(not sounds:IsShown())
-        self:SetLabel(sounds:IsShown() and "Hide letters" or "Letter by letter")
-    end)
-    how:SetPoint("LEFT", hear, "RIGHT", 6, 0)
+    -- how it's spelt, letter by letter, when the language can say (Arabic: "خ kh · ن n · ج j · ر r")
+    local def = ns.Lang()
+    local spelt = def.spell and def.spell(it)
+    if type(spelt) == "string" and spelt ~= "" then
+        local sounds = U.TText(card, 17, U.FADED, "CENTER")
+        sounds:SetPoint("TOP", 0, -130); sounds:SetWidth(w - 20)
+        sounds:SetText(spelt)
+        sounds:Hide()
+        local how = U.Button(card, "Letter by letter", 150, 26, function(self)
+            sounds:SetShown(not sounds:IsShown())
+            self:SetLabel(sounds:IsShown() and "Hide letters" or "Letter by letter")
+        end)
+        how:SetPoint("LEFT", hear, "RIGHT", 6, 0)
+    end
     return card
 end
 
 local function DialogueLine(parent, it, w, who)
     local card = U.Card(parent, w, 140)
-    local ar = U.Text(card, 30, U.INK, "RIGHT")
+    local ar = U.TText(card, 30, U.INK, "RIGHT")
     ar:SetPoint("TOPLEFT", 12, 0); ar:SetWidth(w - 24)
     ar:SetText(it.s)
     local tr = U.Text(card, 16, U.WINE)
@@ -234,18 +203,20 @@ end
 
 -- Earlier speaking phrases mixed into a new test, so old ones keep coming back (interleaving).
 function C.Earlier(lesson, n)
+    local def = ns.Lang()
     local pool = {}
-    for _, L in ipairs(ns.LESSONS) do
+    for _, L in ipairs(def.lessons) do
         if L.speak and L.i < lesson.i and ns.P().done[L.id] then
             for _, it in ipairs(L.items) do
-                if it.k == "P" and ns.ITEMS[it.id] == it then pool[#pool + 1] = it end
+                if it.k == "P" and def.items[it.id] == it then pool[#pool + 1] = it end
             end
         end
     end
     local out = {}
     for i, it in ipairs(ns.Shuffle(pool)) do
         if i > n then break end
-        out[#out + 1] = ns.Practice.Make(it)
+        local ex = ns.Practice.Make(it)
+        if ex then out[#out + 1] = ex end
     end
     return out
 end
@@ -261,7 +232,7 @@ function C.Queue(lesson)
         for _, it in ipairs(lesson.items) do
             if it.k == "P" or (it.k == "D" and it.sp == "a") then
                 local kinds = ns.Shuffle(ns.Practice.Kinds(it))
-                q[#q + 1] = ns.Practice.Make(it, kinds[1])
+                if kinds[1] then q[#q + 1] = ns.Practice.Make(it, kinds[1]) end
                 if kinds[2] and kinds[2] ~= kinds[1] then q[#q + 1] = ns.Practice.Make(it, kinds[2]) end
             end
         end
@@ -273,8 +244,8 @@ function C.Queue(lesson)
     end
     for _, it in ipairs(lesson.items) do
         local kinds = ns.Shuffle(ns.Practice.Kinds(it))
-        q[#q + 1] = ns.Practice.Make(it, kinds[1])
-        if (n <= 6 or it.k ~= "L") and kinds[2] then q[#q + 1] = ns.Practice.Make(it, kinds[2]) end
+        if kinds[1] then q[#q + 1] = ns.Practice.Make(it, kinds[1]) end
+        if (n <= 6 or it.m) and kinds[2] then q[#q + 1] = ns.Practice.Make(it, kinds[2]) end
     end
     q = ns.Shuffle(q)
     while #q > C.MAX_READ do table.remove(q) end
@@ -284,7 +255,8 @@ end
 local function LessonPage(page, id)
     if page.holder then page.holder:Hide() end
     ns.Practice.Hide()
-    local lesson = ns.LESSON[id]
+    local def = ns.Lang()
+    local lesson = def.lesson[id or ""]
     if not lesson then return B.Show("contracts") end
     local h = CreateFrame("Frame", nil, page)
     h:SetAllPoints()
@@ -293,14 +265,14 @@ local function LessonPage(page, id)
     back:SetPoint("TOPLEFT", 18, -14)
     local where = U.Text(h, 15, U.FADED)
     where:SetPoint("LEFT", back, "RIGHT", 14, 0)
-    where:SetText(("Unit %d  ·  Contract %d of %d"):format(lesson.u, lesson.i, #ns.LESSONS))
+    where:SetText(("Unit %d  ·  Contract %d of %d"):format(lesson.u, lesson.i, #def.lessons))
 
     local sc = U.Scroll(h)
     sc:SetPoint("TOPLEFT", 18, -54)
     sc:SetPoint("BOTTOMRIGHT", -18, 70)
     local c = sc.child
     c:SetWidth(970)
-    local title = U.Text(c, 30, U.INK)
+    local title = U.TText(c, 30, U.INK)
     title:SetPoint("TOPLEFT", 0, 0); title:SetWidth(960)
     title:SetText(lesson.t)
     local note = U.Text(c, 15, U.FADED)
@@ -308,17 +280,16 @@ local function LessonPage(page, id)
     note:SetText(FENCE .. " slides a note across the table:")
     local y = 88
     for _, para in ipairs(lesson.intro) do
-        local p = U.Text(c, 19, U.INK)
+        local p = U.TText(c, 19, U.INK)
         p:SetPoint("TOPLEFT", 10, -y); p:SetWidth(940)
         p:SetText(para)
         y = y + (p:GetStringHeight() or 40) + 14
     end
     y = y + 10
-    local letters, words, lines = {}, {}, {}
+    local words, lines = {}, {}
     for _, it in ipairs(lesson.items) do
-        if it.k == "L" then letters[#letters + 1] = it
-        elseif it.k == "W" or it.k == "P" then words[#words + 1] = it
-        else lines[#lines + 1] = it end
+        if it.k == "W" or it.k == "P" then words[#words + 1] = it
+        elseif it.k == "D" then lines[#lines + 1] = it end
     end
     local function Heading(text)
         local t = U.Text(c, 22, U.WINE)
@@ -326,14 +297,13 @@ local function LessonPage(page, id)
         t:SetText(text)
         y = y + 36
     end
-    if #letters > 0 then
-        Heading("The letters")
-        for i, it in ipairs(letters) do
-            local card = LetterCard(c, ns.LETTER[it.c], 310)
-            card:SetPoint("TOPLEFT", ((i - 1) % 3) * 322, -y - math.floor((i - 1) / 3) * (LETTER_CARD_H + 12))
-        end
-        y = y + math.ceil(#letters / 3) * (LETTER_CARD_H + 12) + 10
+    -- the language's own sections first (Arabic: the letters)
+    local before = y
+    if def.sections then
+        local after = def.sections(lesson, c, y, 960)
+        if type(after) == "number" and after >= y then y = after end
     end
+    local hadOwn = y > before
     if #words > 0 then
         if lesson.speak then
             Heading("The phrases: hear each one, then say it with the voice")
@@ -343,7 +313,7 @@ local function LessonPage(page, id)
             end
             y = y + math.ceil(#words / 2) * (PHRASE_CARD_H + 12) + 10
         else
-            Heading(#letters > 0 and "Words you can read now" or "Words and phrases")
+            Heading(hadOwn and "Words you can read now" or "Words and phrases")
             for i, it in ipairs(words) do
                 local card = WordCard(c, it, 310)
                 card:SetPoint("TOPLEFT", ((i - 1) % 3) * 322, -y - math.floor((i - 1) / 3) * (WORD_CARD_H + 12))
@@ -376,15 +346,15 @@ local function LessonPage(page, id)
     about:SetPoint("RIGHT", start, "LEFT", -14, 0)
     about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(
         math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.P().done[lesson.id] and "8" or "25"))
-    if lesson.speak and ns.Speech.CanSpeak() then
+    if lesson.speak and ns.Speech.CanSpeak() and def.text.speakNote then
         local v = U.Text(h, 14, U.FADED)
         v:SetPoint("BOTTOMLEFT", 24, 14); v:SetWidth(460)
-        v:SetText("The game's voice reads Arabic the formal way. Where it differs from Egyptian (jīm is said g, as in go), trust the transliteration.")
+        v:SetText(def.text.speakNote)
     end
     if not ns.Speech.CanSpeak() then
         local v = U.Text(h, 14, U.FADED)
         v:SetPoint("BOTTOMLEFT", 24, 22); v:SetWidth(520)
-        v:SetText("No Arabic voice yet, so the Hear buttons stay quiet. Settings shows how to add one.")
+        v:SetText(("No %s voice yet, so the Hear buttons stay quiet. Settings shows how to add one."):format(def.name))
     end
 end
 

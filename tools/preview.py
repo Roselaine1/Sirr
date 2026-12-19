@@ -12,7 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.dirname(HERE)
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/sirr_preview"
-FONT = os.path.join(ADDON, "Fonts", "SirrNaskh.ttf")
+FONT = os.path.join(ADDON, "Fonts", "SirrNaskh.ttf")        # Arabic's (baked words)
+TEXT_FONT = os.path.join(ADDON, "Fonts", "SirrText.ttf")    # Sirr's own text
 SCALE = 1.0
 
 lua = LuaRuntime(unpack_returned_tuples=True)
@@ -27,11 +28,14 @@ G.MOCK.Fire("ADDON_LOADED", "Sirr")
 G.MOCK.voices = lua.table_from([lua.table_from({"voiceID": 7, "name": "Microsoft Naayf - Arabic (Saudi)"})])
 
 fonts = {}
-def font(size):
+def font(size, path=None):
+    """The font a text was set in (the game's path names the file), at a size."""
     size = max(6, int(round(size)))
-    if size not in fonts:
-        fonts[size] = ImageFont.truetype(FONT, size, layout_engine=ImageFont.Layout.BASIC)
-    return fonts[size]
+    name = s(path)
+    f = TEXT_FONT if name.endswith("SirrText.ttf") else FONT
+    if (size, f) not in fonts:
+        fonts[(size, f)] = ImageFont.truetype(f, size, layout_engine=ImageFont.Layout.BASIC)
+    return fonts[(size, f)]
 
 def s(v):
     if v is None: return ""
@@ -58,7 +62,7 @@ def wrap(text, f, width):
 
 rects = {}
 def text_size(o):
-    f = font((o["__fontSize"] or 14))
+    f = font((o["__fontSize"] or 14), o["__font"])
     width = o["__w"] if o["__w"] != 100 or o["__wset"] else None
     lines = wrap(s(o["__text"]), f, width if o["__wsetreal"] else None)
     w = max([f.getlength(l) for l in lines] + [1])
@@ -158,7 +162,7 @@ def draw(o, img, d, clip=None):
             c = reg["__color"]
             col = tuple(int(255 * (c[i] or 0)) for i in (1, 2, 3)) if c else (40, 20, 10)
             size = (reg["__fontSize"] or 14) * rr[4]
-            f = font(size)
+            f = font(size, reg["__font"])
             lines = wrap(text, f, rr[2] if reg["__wsetreal"] else None)
             just = s(reg["__justify"]) or "LEFT"
             for i, line in enumerate(lines):
@@ -200,9 +204,10 @@ B.Show("lesson", "e6"); shot("lesson_talk")
 G.MOCK.voices = lua.eval('{ { voiceID = 7, name = "Microsoft Hoda - Arabic (Egypt)" } }')
 P = ns.Practice
 for kind, iid in [("say", "W:إِزَّيِّك؟"), ("shadow", "W:مِش فَاهْمَة"), ("twin", "W:عَايْزَة قَهْوَة، لَوْ سَمَحْت"), ("reply", "W:لَأ، مِنْ غِير سُكَّر.")]:
-    item = ns.ITEMS[iid]
+    AR = ns.LANG["ar"]
+    item = AR["items"][iid]
     if kind == "reply":
-        for it in ns.LESSON["e6"]["items"].values():
+        for it in AR.lesson["e6"]["items"].values():
             if it.ps and it.a == "لَأ، مِنْ غِير سُكَّر.": item = it
     P.Start(G.SirrBook, lua.table_from([P.Make(item, kind)]), lua.eval("{ onDone = function() end }"))
     shot("speak_" + kind)
@@ -229,7 +234,7 @@ shot("practice_end")
 B.Show("review"); shot("review")
 B.Show("letters"); shot("letters")
 B.Show("trace", "خ", 2)
-T = ns.Trace
+T = ns.Arabic.Trace
 G.MOCK.cursor = lua.table_from([300, 300]); T.Begin()
 for i in range(12):
     G.MOCK.cursor = lua.table_from([300 + i * 15, 300 + (i % 4) * 8]); T.Move()

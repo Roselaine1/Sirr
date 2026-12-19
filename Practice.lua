@@ -1,14 +1,14 @@
 -- Sirr — practice: the exercises after each lesson, and in the review deck.
--- Kinds of exercise (as in the web course):
---   letters: which sound does this letter make, which letter did you hear, which letter is this joined shape
---   words:   what does it mean, how do you say it in Arabic, which one did you hear, how is it read,
---            spell it letter by letter, put the words in order
---   speaking (Egyptian phrases), mostly recall rather than recognition:
---            say:    see the English, say the Arabic out loud, then check and grade yourself
+-- The core's kinds work for any language (as in the web course):
+--   words:   what does it mean (mean), how do you say it (rev), which one did you hear (listen),
+--            put the words in order (buildW)
+--   speaking, mostly recall rather than recognition:
+--            say:    see the English, say it out loud, then check and grade yourself
 --            shadow: say it along with the voice, then alone, and grade yourself
 --            reply:  someone says a line from the conversation; pick what you say back
---            twin:   pick the formal, written way of saying an Egyptian phrase
--- "Heard" exercises (and shadowing) only come up when the game has an Arabic voice.
+--            twin:   pick the formal, written way of saying a spoken phrase (when the course has them)
+-- A language adds its own kinds (def.kinds: Arabic's letters, reading and spelling).
+-- "Heard" exercises (and shadowing) only come up when the game has a voice for the language.
 
 local _, ns = ...
 local U = ns.UI
@@ -17,35 +17,47 @@ ns.Practice = P
 
 -- === MAKING EXERCISES ================================================================
 
+-- The kinds that fit an item: the core's (for anything with a meaning), then the language's.
 function P.Kinds(it)
+    local def = ns.Lang()
     local listen = ns.Speech.CanSpeak()
-    if it.k == "L" then
-        local k = { "sound", "shape" }
-        if listen then k[#k + 1] = "hearL" end
-        return k
+    local k = {}
+    if it.m then
+        if it.speak then
+            k = { "say", "say", "mean", "rev" }
+            if listen then k[#k + 1] = "shadow"; k[#k + 1] = "listen" end
+            if it.ps then k[#k + 1] = "reply"; k[#k + 1] = "reply" end
+            if it.fa and #P.Formal() >= 4 then k[#k + 1] = "twin" end
+            if it.wt then k[#k + 1] = "buildW" end
+        else
+            k = { "mean", "rev" }
+            if listen then k[#k + 1] = "listen" end
+            if it.wt then k[#k + 1] = "buildW"; k[#k + 1] = "buildW" end
+        end
     end
-    if it.speak then
-        local k = { "say", "say", "mean", "rev" }
-        if listen then k[#k + 1] = "shadow"; k[#k + 1] = "listen" end
-        if it.ps then k[#k + 1] = "reply"; k[#k + 1] = "reply" end
-        if it.fa and #P.Formal() >= 4 then k[#k + 1] = "twin" end
-        if it.wt then k[#k + 1] = "buildW" end
-        return k
+    if def and def.kinds then
+        local names = {}
+        for name in pairs(def.kinds) do names[#names + 1] = name end
+        table.sort(names)
+        for _, name in ipairs(names) do
+            local kind = def.kinds[name]
+            if kind.applies(it) then
+                for _ = 1, math.floor(kind.weight + 0.5) do k[#k + 1] = name end
+            end
+        end
     end
-    local k = { "mean", "rev", "translit" }
-    if listen then k[#k + 1] = "listen" end
-    if it.lt then k[#k + 1] = "buildL" end
-    if it.wt then k[#k + 1] = "buildW"; k[#k + 1] = "buildW" end
     return k
 end
 
 -- Up to three wrong answers: other words from the same lesson first, then anything.
-local function Others(it, key)
+-- key(x) says when two would look the same. Languages' own kinds use it too.
+function P.Others(it, key)
+    local def = ns.Lang()
     local out, seen = {}, { [key(it)] = true }
-    local lesson = ns.LESSON[it.lesson]
+    local lesson = def and def.lesson[it.lesson]
     local pool = {}
-    for _, x in ipairs(ns.Shuffle(lesson and lesson.items or {})) do if x.k ~= "L" then pool[#pool + 1] = x end end
-    for _, x in ipairs(ns.Shuffle(ns.WORDS)) do pool[#pool + 1] = x end
+    for _, x in ipairs(ns.Shuffle(lesson and lesson.items or {})) do if x.m then pool[#pool + 1] = x end end
+    for _, x in ipairs(ns.Shuffle(def and def.words or {})) do pool[#pool + 1] = x end
     for _, x in ipairs(pool) do
         if #out >= 3 then break end
         local k = key(x)
@@ -53,15 +65,19 @@ local function Others(it, key)
     end
     return out
 end
+local Others = P.Others
 
--- Every phrase that has a formal written twin (wrong answers for "twin" questions).
-local formal
+-- Every phrase of the current language that has a formal written twin (wrong answers for "twin").
+local formal = setmetatable({}, { __mode = "k" })
 function P.Formal()
-    if not formal then
-        formal = {}
-        for _, x in ipairs(ns.WORDS) do if x.fa then formal[#formal + 1] = x end end
+    local def = ns.Lang()
+    if not def then return {} end
+    if not formal[def] then
+        local list = {}
+        for _, x in ipairs(def.words) do if x.fa then list[#list + 1] = x end end
+        formal[def] = list
     end
-    return formal
+    return formal[def]
 end
 
 local function TwinOthers(it)
@@ -75,14 +91,15 @@ end
 
 -- Wrong replies: your other lines and phrases, from this lesson first.
 local function ReplyOthers(it)
+    local def = ns.Lang()
     local out, seen = {}, { [ns.Key(it.a)] = true }
-    local lesson = ns.LESSON[it.lesson]
+    local lesson = def.lesson[it.lesson]
     local pool = {}
     for _, x in ipairs(ns.Shuffle(lesson and lesson.items or {})) do
         if x.k == "D" and x.sp == "a" then pool[#pool + 1] = x end
     end
     for _, x in ipairs(ns.Shuffle(lesson and lesson.items or {})) do if x.k == "P" then pool[#pool + 1] = x end end
-    for _, x in ipairs(ns.Shuffle(ns.WORDS)) do if x.speak then pool[#pool + 1] = x end end
+    for _, x in ipairs(ns.Shuffle(def.words)) do if x.speak then pool[#pool + 1] = x end end
     for _, x in ipairs(pool) do
         if #out >= 3 then break end
         local k = ns.Key(x.a)
@@ -91,52 +108,35 @@ local function ReplyOthers(it)
     return out
 end
 
-local function LetterOthers(L)
-    local out = {}
-    for _, x in ipairs(ns.Shuffle(ns.LETTERS)) do
-        if x ~= L and #out < 3 then out[#out + 1] = x end
-    end
-    return out
-end
-
+-- An exercise for an item (of the kind asked, or a random one that fits). Nil when none fits.
 function P.Make(it, kind)
-    kind = kind or ns.Pick(P.Kinds(it))
-    local ex = { it = it, kind = kind }
-    if it.k == "L" then
-        local L = ns.LETTER[it.c]
-        local opts = ns.Shuffle({ L, unpack(LetterOthers(L)) })
-        if kind == "sound" then
-            ex.ask = "Which sound does this letter make?"
-            ex.big = L.forms[math.random(4)]
-            ex.opts = {}
-            for _, o in ipairs(opts) do ex.opts[#ex.opts + 1] = { text = o.t .. "  ·  " .. o.name, right = o == L } end
-        elseif kind == "hearL" then
-            ex.ask = "Listen. Which letter is it?"
-            ex.say = L.n
-            ex.opts = {}
-            for _, o in ipairs(opts) do ex.opts[#ex.opts + 1] = { text = o.cs, ar = true, right = o == L } end
-        else
-            ex.ask = "Which letter is this joined shape?"
-            ex.big = L.j and L.forms[1 + math.random(3)] or L.forms[2 + math.random(2)]
-            ex.opts = {}
-            for _, o in ipairs(opts) do ex.opts[#ex.opts + 1] = { text = o.cs, ar = true, right = o == L } end
-        end
-        return ex
+    local def = ns.Lang()
+    if not kind then
+        local kinds = P.Kinds(it)
+        if #kinds == 0 then return nil end
+        kind = ns.Pick(kinds)
     end
-    if kind == "say" then
-        ex.ask = "Say it in Egyptian Arabic, out loud. Then check."
+    local ex = { it = it, kind = kind }
+    local own = def and def.kinds and def.kinds[kind]
+    if own then
+        own.make(it, ex)
+        if not (ex.opts or ex.build or ex.self) then
+            -- the language couldn't make it: a plain meaning question, or a self-graded card
+            if it.m then return P.Make(it, "mean") end
+            ex.self, ex.ask, ex.english = true, ex.ask or "Do you know this one?", ex.english or ""
+        end
+    elseif kind == "say" then
+        ex.ask = ("Say it in %s, out loud. Then check."):format(def.text.spoken or def.name)
         ex.english = it.m
         ex.self, ex.reveal = true, true
-        return ex
     elseif kind == "shadow" then
         ex.ask = "Say it along with the voice, then once more on your own."
         ex.big, ex.size = it.s, 44
         ex.sub = it.t .. "  ·  " .. it.m
         ex.say = ns.Voice(it)
         ex.self = true
-        return ex
     elseif kind == "reply" then
-        local lesson = ns.LESSON[it.lesson]
+        local lesson = def.lesson[it.lesson]
         ex.ask = ("%s says this. What do you say back?"):format(lesson and lesson.who or "They")
         ex.big, ex.size = it.ps, 40
         ex.sub = it.pt .. "  ·  " .. it.pm
@@ -145,7 +145,6 @@ function P.Make(it, kind)
         for _, o in ipairs(ns.Shuffle({ it, unpack(ReplyOthers(it)) })) do
             ex.opts[#ex.opts + 1] = { text = o.s, ar = true, size = 26, right = o == it }
         end
-        return ex
     elseif kind == "twin" then
         ex.ask = "That's how people say it. Which is the formal, written way?"
         ex.big, ex.size = it.s, 44
@@ -155,9 +154,7 @@ function P.Make(it, kind)
         for _, o in ipairs(ns.Shuffle({ it, unpack(TwinOthers(it)) })) do
             ex.opts[#ex.opts + 1] = { text = o.f, ar = true, size = 26, right = o == it }
         end
-        return ex
-    end
-    if kind == "mean" then
+    elseif kind == "mean" then
         ex.ask = "What does this mean?"
         ex.big, ex.hear = it.s, ns.Voice(it)
         ex.opts = {}
@@ -165,7 +162,7 @@ function P.Make(it, kind)
             ex.opts[#ex.opts + 1] = { text = o.m, right = o == it }
         end
     elseif kind == "rev" then
-        ex.ask = "How do you say this in Arabic?"
+        ex.ask = ("How do you say this in %s?"):format(def.name)
         ex.english = it.m
         ex.opts = {}
         for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
@@ -178,19 +175,9 @@ function P.Make(it, kind)
         for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return ns.Key(x.a) end)) })) do
             ex.opts[#ex.opts + 1] = { text = o.s, ar = true, right = o == it }
         end
-    elseif kind == "translit" then
-        ex.ask = "How is this read?"
-        ex.big = it.s
-        ex.opts = {}
-        for _, o in ipairs(ns.Shuffle({ it, unpack(Others(it, function(x) return x.t end)) })) do
-            ex.opts[#ex.opts + 1] = { text = o.t, right = o == it }
-        end
-    elseif kind == "buildL" then
-        ex.ask = ('Spell it letter by letter: "%s" (%s)'):format(it.m, it.t)
-        ex.build = { answer = it.lta, shown = it.lt }
     else
         ex.ask = ('Put the words in order: "%s"'):format(it.m)
-        ex.build = { answer = it.wta, shown = it.wt }
+        ex.build = { answer = it.wta, shown = it.wt, wide = true }
     end
     if ex.build then
         local order = {}
@@ -300,7 +287,8 @@ local function Render()
     local ex = run.ex
     ui.prog:SetWidth(math.max(1, (ui.track:GetWidth() or 712) * (run.at - 1) / #run.list))
     ui.ask:SetText(ex.ask)
-    if ex.big then ui.big:SetFont(ns.FONT, ex.size or 64, ""); ui.big:SetText(ex.big); ui.big:Show() end
+    for _, r in ipairs({ ui.sub, ui.shown, ui.shownSub, ui.answer, ui.feedback }) do U.Target(r) end
+    if ex.big then U.Target(ui.big, ex.size or 64); ui.big:SetText(ex.big); ui.big:Show() end
     if ex.sub then ui.sub:SetText(ex.sub); ui.sub:Show() end
     if ex.english then ui.english:SetText(ex.english); ui.english:Show() end
     if ex.hear or ex.say then
@@ -318,11 +306,12 @@ local function Render()
         ex.picked = {}
         ui.answer:Show(); ui.answerLine:Show()
         local n = #ex.build.tiles
-        local wide = ex.kind == "buildW"            -- whole words: wider tiles, up to four a row
+        local wide = ex.build.wide                  -- whole words: wider tiles, up to four a row
         local w, gap, per = wide and 170 or 78, wide and 180 or 86, wide and 4 or 8
         for i, slot in ipairs(ex.build.tiles) do
             local b = ui.tiles[i]
             b.slot = slot
+            U.Target(b.text)
             b:SetLabel(ex.build.shown[slot])
             b:SetWidth(w)
             b:ClearAllPoints()
@@ -340,7 +329,7 @@ local function Render()
         for i, o in ipairs(ex.opts) do
             local b = ui.opts[i]
             b:SetLabel(o.text)
-            b.text:SetFont(ns.FONT, o.size or (o.ar and 32 or 20), "")
+            U.Target(b.text, o.size or (o.ar and 32 or 20), not o.ar)
             U.Mark(b, nil)
             b:SetEnabled(true)
             b:Show()
@@ -353,31 +342,25 @@ local function Finish(right)
     local ex = run.ex
     ex.answered = true
     local it = ex.it
-    if it.k == "L" then ns.LetterScore(it.c, right) end
+    local def = ns.Lang()
+    if def and def.onAnswer then def.onAnswer(it, right) end
     if run.onAnswer then run.onAnswer(ex, right) end
     if right then
         run.right = run.right + 1
         ui.feedback:SetText(ex.self and "Nice. It comes back later and later." or "Correct!")
         ui.feedback:SetTextColor(U.OK[1], U.OK[2], U.OK[3])
     else
-        if run.extra < 6 and not run.noRetry then
+        local again = run.extra < 6 and not run.noRetry and P.Make(it)
+        if again then
             run.extra = run.extra + 1
-            run.list[#run.list + 1] = P.Make(it)   -- try it again later
+            run.list[#run.list + 1] = again   -- try it again later
         end
-        if it.k == "L" then
-            local L = ns.LETTER[it.c]
-            ui.feedback:SetText(("It's %s  %s  (%s)"):format(L.cs, L.name, L.t))
-        else
-            ui.feedback:SetText(ex.self and "It comes back again in this round, and tomorrow."
-                or ("Answer: %s  ·  %s  ·  %s"):format(it.s, it.t, it.m))
-        end
+        local own = def and def.feedback and def.feedback(it, right)
+        ui.feedback:SetText(type(own) == "string" and own or ex.self and "It comes back again in this round, and tomorrow."
+            or ("Answer: %s  ·  %s  ·  %s"):format(it.s or "", it.t or "", it.m or ""))
         ui.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
-    if it.k ~= "L" then
-        if not ex.self then ns.Speech.Say(ns.Voice(it)) end
-    elseif not right then
-        ns.Speech.Say(ns.LETTER[it.c].n)
-    end
+    if not ex.self and ns.Voice(it) then ns.Speech.Say(ns.Voice(it)) end
     ns.Touch()
     ui.continue:Show()
 end
@@ -485,6 +468,7 @@ function P.End(page, score, line, b1, b2)
     ui.result:SetText(line); ui.result:Show()
     for i, spec in ipairs({ b1, b2 }) do
         local b = i == 1 and ui.done1 or ui.done2
+        U.Target(b.text)     -- "Next: <a lesson's title>"
         if spec then
             b:SetLabel(spec[1])
             b:SetScript("OnClick", spec[2])
