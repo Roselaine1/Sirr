@@ -446,10 +446,10 @@ local qs = SirrDB.set.quiz
 ok(Q and qs.mode == "sometimes" and qs.lang == "both" and qs.volume == 0 and qs.pausedUntil == 0 and qs.point == nil,
     "pop-quiz settings: sometimes, both languages, silent, not paused")
 ok(#M.tickers == 1 and M.tickers[1].secs == 5, "one ticker, every 5 seconds, however often the addon loads")
-SirrDB = { v = 2, set = { quiz = { mode = "loud", lang = 3, volume = 9, pausedUntil = "x", point = { "a" } } } }
+SirrDB = { v = 2, set = { quiz = { mode = "loud", lang = 3, volume = 9, pausedUntil = "x", point = { "a" }, spot = "b" } } }
 M.Fire("ADDON_LOADED", "Sirr")
 qs = SirrDB.set.quiz
-ok(qs.mode == "sometimes" and qs.lang == "both" and qs.volume == 3 and qs.pausedUntil == 0 and qs.point == nil, "broken quiz settings are mended")
+ok(qs.mode == "sometimes" and qs.lang == "both" and qs.volume == 3 and qs.pausedUntil == 0 and qs.point == nil and qs.spot == nil, "broken quiz settings are mended")
 qs.volume = 0
 -- the shared card picker: due first, then the least known (lowest box, oldest answered first)
 local T = ns.Today()
@@ -676,11 +676,20 @@ ok(not SirrPopQuiz:IsShown() and SirrDB.set.quiz.pausedUntil == 0 and Q.Frame().
 ShowQuiz()
 local f = Q.Frame()
 f.__left, f.__top = 300, 700
+local fs = f:GetScale()
 f.head.__scripts.OnDragStart(f.head); f.head.__scripts.OnDragStop(f.head)
-ok(SirrDB.set.quiz.point and SirrDB.set.quiz.point[1] == 300 and SirrDB.set.quiz.point[2] == 700, "dragged: its place is saved")
+local spot = SirrDB.set.quiz.spot
+ok(spot and spot[1] == math.floor(300 * fs + 0.5) and spot[2] == math.floor(700 * fs + 0.5) and SirrDB.set.quiz.point == nil,
+    "dragged: its place is saved, in screen units")
 ShowQuiz()
 local pt, rel, rp, px, py = f:GetPoint(1)
-ok(pt == "TOPLEFT" and rel == UIParent and rp == "BOTTOMLEFT" and px == 300 and py == 700, "and it comes back there")
+ok(pt == "TOPLEFT" and rel == UIParent and rp == "BOTTOMLEFT" and math.abs(px * f:GetScale() - spot[1]) < 0.01
+    and math.abs(py * f:GetScale() - spot[2]) < 0.01, "and it comes back there")
+SirrDB.set.quiz.spot, SirrDB.set.quiz.point = nil, { 300, 700 }     -- an old save: in the card's own units
+ShowQuiz()
+spot = SirrDB.set.quiz.spot
+ok(spot and math.abs(spot[1] - 300 * f:GetScale()) < 0.01 and math.abs(spot[2] - 700 * f:GetScale()) < 0.01 and SirrDB.set.quiz.point == nil,
+    "an old save's place becomes screen units once")
 -- a book run isn't disturbed by a quiz
 SirrDB.set.quiz.lang = "both"
 StartContractTest("x3")
@@ -995,7 +1004,7 @@ do
     local edges, inked = pic and pic.edges or {}, true
     for _, e in ipairs(edges) do
         local c = e.__color
-        if not (e:IsShown() and c and c[1] == U.INK[1] and c[2] == U.INK[2] and c[3] == U.INK[3] and c[4] == 0.25) then inked = false end
+        if not (e:IsShown() and c and c[1] == U.INK[1] and c[2] == U.INK[2] and c[3] == U.INK[3] and c[4] == 0.4) then inked = false end
     end
     ok(#edges == 4 and inked, "card_picture_shown: the picture is framed with an ink border")
     ok(py > 38 and Y(ui.english) >= py + 180 and Y(ui.reveal) >= py + 180, "card_picture_shown: under the ask, above the rest")
@@ -1072,6 +1081,44 @@ do
     local withoutH = card:GetHeight()
     ok(not qpic:IsShown() and withH - withoutH >= 96 and withH - withoutH <= 110,
         ("popquiz_picture: without a picture it's hidden and the card is shorter by its row (%d vs %d)"):format(withH, withoutH))
+
+    -- quiz_stays_put: a dragged card keeps its top-left on the screen when a tall card (a picture
+    -- over long choices) makes it smaller, and when a short one makes it its size again
+    local keptH, keptScale = UIParent.__h, SirrDB.set.scale
+    UIParent.__h, SirrDB.set.scale = 720, 2
+    local keptWords = {}
+    for i, it in ipairs(def.words) do keptWords[i] = { it.s, it.a } end
+    local function OnScreen()
+        local p = { card:GetPoint(1) }
+        local s = card:GetScale()
+        return p[1] == "TOPLEFT" and p[3] == "BOTTOMLEFT" and p[4] * s or -1, p[5] and p[5] * s or -1
+    end
+    QuizOf("W:adios", "say")
+    local s0 = card:GetScale()
+    card.__left, card.__top = 200, 700                      -- (where the drag left it, in its own units)
+    card.head:GetScript("OnDragStop")(card.head)
+    local x0, y0 = OnScreen()
+    local okDrag = math.abs(x0 - 200 * s0) <= 1 and math.abs(y0 - 700 * s0) <= 1
+    for i, it in ipairs(def.words) do
+        if it.id ~= "W:hola" then it.s = "hola hola buenos dias a todos y a todas en la sala del gremio esta noche " .. i; it.a = it.s end
+    end
+    local tall = QuizOf("W:hola", "rev")
+    local sTall = card:GetScale()
+    local x1, y1 = OnScreen()
+    for i, o in ipairs(tall and tall.opts or {}) do if not o.right then card.opts[i]:Click() break end end
+    local x2, y2 = OnScreen()
+    for i, it in ipairs(def.words) do it.s, it.a = keptWords[i][1], keptWords[i][2] end
+    QuizOf("W:adios", "say")
+    local x3, y3 = OnScreen()
+    local still = true
+    for _, xy in ipairs({ { x1, y1 }, { x2, y2 }, { x3, y3 } }) do
+        if math.abs(xy[1] - x0) > 1 or math.abs(xy[2] - y0) > 1 then still = false end
+    end
+    ok(okDrag and sTall < s0 and still,
+        ("quiz_stays_put: the card's top-left stays where it was dragged as it rescales (%.0f,%.0f; %.0f,%.0f; %.0f,%.0f; %.0f,%.0f at %.2f / %.2f)")
+        :format(x0, y0, x1, y1, x2, y2, x3, y3, s0, sTall))
+    SirrDB.set.quiz.point, SirrDB.set.quiz.spot = nil, nil
+    UIParent.__h, SirrDB.set.scale = keptH, keptScale
     SirrPopQuiz:Hide()
     ns.P("xx").srs = keepSrs
 end

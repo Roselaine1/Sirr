@@ -78,8 +78,10 @@ local QUIZ_MODES = { off = true, sometimes = true, often = true }
 local function CheckQuiz(q)
     if not QUIZ_MODES[q.mode] then q.mode = "sometimes" end
     q.volume = math.max(0, math.min(3, math.floor(q.volume)))
-    if q.point ~= nil and not (type(q.point) == "table" and type(q.point[1]) == "number" and type(q.point[2]) == "number") then
-        q.point = nil
+    for _, k in ipairs({ "point", "spot" }) do
+        if q[k] ~= nil and not (type(q[k]) == "table" and type(q[k][1]) == "number" and type(q[k][2]) == "number") then
+            q[k] = nil
+        end
     end
 end
 

@@ -158,14 +158,24 @@ local function Scale()
     return math.max(0.2, math.min(s, sh * 0.9 / tall))
 end
 
+-- Its place is kept in screen units (Set().spot: its top-left, as UIParent counts), so when its
+-- scale changes (a tall card, Check, the next card) its top-left stays where it was on the screen
+-- and a click meant for a button lands on that button. (An old save's place, Set().point, was in
+-- the card's own units: it's turned into screen units once, at the scale of the day.)
 local function Place()
-    card:SetScale(Scale())
+    local s = Scale()
+    local set = Set()
+    if not set.spot and set.point then
+        set.spot = { set.point[1] * s, set.point[2] * s }
+    end
+    set.point = nil
+    card:SetScale(s)
     card:ClearAllPoints()
-    local p = Set().point
+    local p = set.spot
     if p then
-        card:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p[1], p[2])
+        card:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p[1] / s, p[2] / s)
     else
-        card:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -60, -200)
+        card:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -60 / s, -200 / s)
     end
 end
 
@@ -207,9 +217,10 @@ local function Build()
     head:SetScript("OnDragStart", function() card:StartMoving() end)
     head:SetScript("OnDragStop", ns.Safe(function()
         card:StopMovingOrSizing()
-        local l, t = card:GetLeft(), card:GetTop()
+        local l, t, s = card:GetLeft(), card:GetTop(), card:GetScale()
         if type(l) == "number" and type(t) == "number" then
-            Set().point = { math.floor(l + 0.5), math.floor(t + 0.5) }
+            Set().spot = { math.floor(l * s + 0.5), math.floor(t * s + 0.5) }
+            Set().point = nil
             Place()
         end
     end))
@@ -323,7 +334,7 @@ local function Flow()
         y = y + math.max(card.next:GetHeight(), TextRow(card.feedback)) + 6
     end
     card:SetHeight(math.floor(y + FOOT + 0.5))
-    card:SetScale(Scale())
+    Place()     -- (smaller when it's taller than usual; its top-left stays put)
 end
 
 local function HideAll()

@@ -242,7 +242,7 @@ function U.Card(parent, w, h)
 end
 
 -- A framed picture (a language's scene or word picture) drawn on the card itself, size x size,
--- with an ink border like the cards'. Textures on the card, not a child frame: regions draw under
+-- with an ink border (a little darker than the cards', so it holds against pale pictures). Textures on the card, not a child frame: regions draw under
 -- child frames, so a frame of its own would hide the card's text. pic:Set(path) shows it (path: a
 -- texture without its extension), pic:Set(nil) hides it and its border. Place it with SetPoint.
 function U.Picture(parent, size)
@@ -250,7 +250,7 @@ function U.Picture(parent, size)
     pic:SetSize(size, size)
     pic.picture = true                  -- (tools/check_layout.py: text over it is a problem)
     local function Edge(a, b, w, h)
-        local e = U.Tex(parent, "OVERLAY", U.INK[1], U.INK[2], U.INK[3], 0.25)
+        local e = U.Tex(parent, "OVERLAY", U.INK[1], U.INK[2], U.INK[3], 0.4)
         e:SetPoint(a, pic, a); e:SetPoint(b, pic, b)
         if w then e:SetWidth(w) else e:SetHeight(h) end
         e.picture = true
