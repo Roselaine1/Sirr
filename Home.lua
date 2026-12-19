@@ -95,7 +95,6 @@ end
 local CHIP = { next = { "up next", U.WINE }, half = { "half done", U.WINE }, done = { "fulfilled", U.OK } }
 local function Row(parent, L, state, w, y)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w, 44)
     b:SetPoint("TOPLEFT", 14, -y)
     local hl = U.Tex(b, "HIGHLIGHT", 1, 0.9, 0.6, 0.18)
     hl:SetAllPoints()
@@ -103,19 +102,19 @@ local function Row(parent, L, state, w, y)
     line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
     local c = CHIP[state]
     local chip = CreateFrame("Frame", nil, b)
-    chip:SetSize(100, 22)
+    chip:SetSize(100, 26)
     chip:SetPoint("RIGHT", -4, 0)
     U.Border(chip, c[2][1], c[2][2], c[2][3], 1)
     local ct = U.Text(chip, 13, c[2], "CENTER")
     ct:SetPoint("LEFT"); ct:SetPoint("RIGHT")
     ct:SetJustifyV("MIDDLE")
     ct:SetText(c[1])
-    -- (a lesson's title may hold words of the language: its font)
+    -- (a lesson's title may hold words of the language: its font; a long one shrinks, then wraps)
     local t = U.TText(b, 17, U.INK)
     t:SetPoint("LEFT", 4, 0); t:SetWidth(w - 130)
-    t:SetWordWrap(false)
     t:SetJustifyV("MIDDLE")
     t:SetText(("Contract %d · %s"):format(L.i, L.t))
+    b:SetSize(w, math.max(44, math.ceil(U.Fit(t, w - 130) + 10)))
     b:SetScript("OnClick", ns.Safe(function() B.Show("lesson", L.id) end))
     return b
 end
@@ -146,18 +145,21 @@ local function Page(page)
     local ids, line = Plan()
     local quick = U.Card(h, 560, 220)
     quick:SetPoint("TOPLEFT", 18, -18)
+    -- (both cards as tall as the taller one's text needs: 220 at least)
     local label = U.Text(quick, 15, U.FADED)
     label:SetPoint("TOPLEFT", 18, -14)
     label:SetText("Quick round")
     local big = U.Text(quick, 26, U.INK)
-    big:SetPoint("TOPLEFT", 18, -40); big:SetWidth(524)
+    big:SetPoint("TOPLEFT", 18, -42); big:SetWidth(524)
     local n = #ids
     big:SetText(n > 0 and ("%d %s · about %d %s"):format(n, Plural(n, "card"), math.max(1, math.floor(n / 4 + 0.5)),
         Plural(math.max(1, math.floor(n / 4 + 0.5)), "minute")) or "All caught up")
     local what = U.TText(quick, 15, U.FADED)
-    what:SetPoint("TOPLEFT", 18, -92); what:SetWidth(524)
-    what:SetMaxLines(2)       -- a very long contract title ends in "..." rather than reaching the buttons
+    what:SetWidth(524)
     what:SetText(line)
+    local y = 42 + U.Fit(big, 524) + 4
+    what:SetPoint("TOPLEFT", 18, -y)
+    local quickH = y + U.Fit(what, 524) + 14 + 38 + 16
     local go = U.Button(quick, "Go", 130, 38, function() H.Round(page) end, "main", 18)
     go:SetPoint("BOTTOMLEFT", 18, 16)
     go:SetEnabled(n > 0)
@@ -167,14 +169,14 @@ local function Page(page)
 
     -- ready for the next set?
     local r = ns.Ready()
-    local ready = U.Card(h, 402, 220)
-    ready:SetPoint("TOPLEFT", quick, "TOPRIGHT", 14, 0)
+    local ready = U.Card(h, 404, 220)
+    ready:SetPoint("TOPLEFT", quick, "TOPRIGHT", 12, 0)
     local rl = U.Text(ready, 15, U.FADED)
     rl:SetPoint("TOPLEFT", 18, -14)
     rl:SetText("Ready for the next set?")
     Meter(ready, 366, r.known)
     local rt = U.Text(ready, 17, r.ready and U.OK or U.INK)
-    rt:SetPoint("TOPLEFT", 18, -72); rt:SetWidth(366)
+    rt:SetPoint("TOPLEFT", 18, -70); rt:SetWidth(366)
     if r.ready then
         rt:SetText("Ready for the next set: ask Claude for the next lessons.")
     else
@@ -185,13 +187,18 @@ local function Page(page)
     local how = U.Text(ready, 14, U.FADED)
     how:SetPoint("BOTTOMLEFT", 18, 16); how:SetWidth(366)
     how:SetText("Well known: right four times in a row.")
+    local readyH = 70 + U.Height(rt, 366) + 12 + U.Height(how, 366) + 16
+    local cardH = math.ceil(math.max(220, quickH, readyH))
+    quick:SetHeight(cardH); ready:SetHeight(cardH)
 
     -- the contracts: up next, half done, and the latest fulfilled
     local rows = Rows()
     if #rows > 0 then
-        local list = U.Card(h, 976, #rows * 44 + 16)
-        list:SetPoint("TOPLEFT", 18, -252)
-        for i, row in ipairs(rows) do Row(list, row[1], row[2], 948, 8 + (i - 1) * 44) end
+        local list = U.Card(h, 976, 100)
+        list:SetPoint("TOPLEFT", quick, "BOTTOMLEFT", 0, -12)
+        local ry = 8
+        for _, row in ipairs(rows) do ry = ry + Row(list, row[1], row[2], 948, ry):GetHeight() end
+        list:SetHeight(ry + 8)
     end
 end
 

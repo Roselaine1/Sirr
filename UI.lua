@@ -27,7 +27,8 @@ end
 function U.Text(parent, size, color, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs.size = size or 16
-    if not fs:SetFont(ns.TextFont(), fs.size, "") then fs:SetFontObject(GameFontHighlight) end
+    fs.base = fs.size
+    if fs:SetFont(ns.TextFont(), fs.size, "") then fs.path = ns.TextFont() else fs:SetFontObject(GameFontHighlight) end
     local c = color or U.INK
     fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
     fs:SetJustifyH(justify or "LEFT")
@@ -40,9 +41,17 @@ end
 -- If the language's font file won't load (a module moved or half installed), Sirr's own font is used,
 -- so the text never ends up with no font at all.
 function U.Target(fs, size, own)
-    fs.size = size or fs.size or 16
-    if own or not fs:SetFont(ns.TargetFont(), fs.size, "") then
-        if not fs:SetFont(ns.TextFont(), fs.size, "") then fs:SetFontObject(GameFontHighlight) end
+    fs.size = size or fs.base or fs.size or 16
+    fs.base = fs.size
+    fs.target = nil
+    if not own and fs:SetFont(ns.TargetFont(), fs.size, "") then
+        -- (a language's own font, its script: shrinks only down to 26)
+        fs.path, fs.target = ns.TargetFont(), ns.TargetFont() ~= ns.TextFont()
+    elseif fs:SetFont(ns.TextFont(), fs.size, "") then
+        fs.path = ns.TextFont()
+    else
+        fs.path = nil
+        fs:SetFontObject(GameFontHighlight)
     end
     return fs
 end
@@ -50,6 +59,85 @@ end
 -- A text in the language being learnt.
 function U.TText(parent, size, color, justify)
     return U.Target(U.Text(parent, size, color, justify))
+end
+
+-- === TEXT THAT FITS ===================================================================
+-- Nothing is cut short with "...": a long text shrinks, down to 14 (Sirr's text) or 26 (a
+-- language's own big text, which may hold Arabic), and past that it wraps onto more lines, and
+-- the page makes room for them. Heights come from the lines a text really takes at its width,
+-- measured with its font (lines are 1.76 times the font size: Amiri's, and every Sirr font's).
+U.LINE = 1.76
+U.MIN_TEXT, U.MIN_TARGET = 14, 26
+-- Texts are measured as if 6% narrower than they are: drawn small (a 720p screen, Window size at
+-- its least), each letter is rounded to whole pixels and a line comes out a little wider.
+U.SLACK = 0.94
+
+local scratch      -- an invisible text for measuring
+local function Width(path, size, text)
+    if not scratch then
+        scratch = UIParent:CreateFontString(nil, "OVERLAY")
+        scratch:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
+        scratch:SetAlpha(0)
+    end
+    if not (path and scratch:SetFont(path, size, "")) then return #text * size * 0.5 end
+    scratch:SetText(text)
+    return tonumber(scratch:GetUnboundedStringWidth()) or #text * size * 0.5
+end
+U.Width = Width
+
+-- The lines a text takes at a width (and its size): broken at spaces, as the game wraps.
+function U.Lines(fs, width, size)
+    local text = fs:GetText() or ""
+    size = size or fs.size
+    if text == "" then return 1 end
+    local n = 0
+    for para in (text .. "\n"):gmatch("(.-)\n") do
+        n = n + 1
+        if width and width > 0 then
+            local cur, pos = nil, 1
+            while pos <= #para + 1 do
+                local stop = para:find(" ", pos, true) or (#para + 1)
+                local word = para:sub(pos, stop - 1)
+                local try = cur and (cur .. " " .. word) or word
+                if cur and Width(fs.path, size, try) > width * U.SLACK then
+                    n = n + 1
+                    cur = word
+                else
+                    cur = try
+                end
+                pos = stop + 1
+            end
+        end
+    end
+    return n
+end
+
+-- How tall a text is at a width (with 3% to spare: drawn small, line heights round up too).
+function U.Height(fs, width) return U.Lines(fs, width) * fs.size * U.LINE * 1.03 end
+
+-- Its widest line, unwrapped.
+local function Longest(fs, size)
+    local most = 0
+    for para in ((fs:GetText() or "") .. "\n"):gmatch("(.-)\n") do most = math.max(most, Width(fs.path, size, para)) end
+    return most
+end
+function U.Longest(fs) return Longest(fs, fs.base or fs.size) end
+
+-- Shrinks a text (from its own size, down to the minimum) so it fits the width on one line. If it
+-- won't fit even at the minimum, it wraps instead: at its own size (Sirr's text), or at the
+-- minimum (a language's own script, or small: so it takes as few lines as it can). Returns its
+-- height. (Paragraphs that are meant to wrap use U.Height, not this.)
+function U.Fit(fs, width, small)
+    local base = fs.base or fs.size
+    local least = math.min(base, fs.target and U.MIN_TARGET or U.MIN_TEXT)
+    local size = base
+    if fs.path then
+        while size > least and Longest(fs, size) > width * U.SLACK do size = size - 1 end
+        if Longest(fs, size) > width * U.SLACK and not (fs.target or small) then size = base end
+        if size ~= fs.size then fs:SetFont(fs.path, size, "") end
+    end
+    fs.size = size
+    return U.Height(fs, width)
 end
 
 function U.Border(f, r, g, b, a, size)
@@ -69,10 +157,14 @@ function U.SetBorderColor(f, c, a)
     for _, e in ipairs(f.edges or {}) do e:SetVertexColor(c[1], c[2], c[3], a or 1) end
 end
 
--- A button. style: "main" (wine, for the thing to do next), "plain" (paper), or "tab".
+-- A button. style: "main" (wine, for the thing to do next), "plain" (paper), or "tab". Its label
+-- shrinks to fit (down to 14), then wraps, and the button grows taller for it: never cut short.
+-- A button is at least as tall as a line of its label. Changed its width? Call b:Fit().
 function U.Button(parent, text, w, h, onClick, style, size)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w or 120, h or 30)
+    size = size or 16
+    b.minH = math.max(h or 30, math.ceil(size * U.LINE + 2))
+    b:SetSize(w or 120, b.minH)
     style = style or "plain"
     local bg = style == "main" and U.WINE or { 0.86, 0.78, 0.62 }
     b.bg = U.Tex(b, "BACKGROUND", bg[1], bg[2], bg[3], 1)
@@ -80,12 +172,17 @@ function U.Button(parent, text, w, h, onClick, style, size)
     U.Border(b, U.INK[1], U.INK[2], U.INK[3], 0.45)
     local hl = U.Tex(b, "HIGHLIGHT", 1, 0.9, 0.6, 0.18)
     hl:SetAllPoints()
-    b.text = U.Text(b, size or 16, style == "main" and { 1, 0.95, 0.88 } or U.INK, "CENTER")
+    b.text = U.Text(b, size, style == "main" and { 1, 0.95, 0.88 } or U.INK, "CENTER")
     b.text:SetPoint("LEFT", 6, 0)
     b.text:SetPoint("RIGHT", -6, 0)
     b.text:SetJustifyV("MIDDLE")
-    b.text:SetText(text or "")
-    b.SetLabel = function(self, t) self.text:SetText(t or "") end
+    b.Fit = function(self)
+        local need = U.Fit(self.text, (self:GetWidth() or 120) - 12)
+        self:SetHeight(math.max(self.minH, math.ceil(need + 4)))
+        return self:GetHeight()
+    end
+    b.SetLabel = function(self, t) self.text:SetText(t or ""); self:Fit() end
+    b:SetLabel(text)
     b:SetScript("OnClick", ns.Safe(function(self, ...) if onClick then onClick(self, ...) end end))
     b:SetScript("OnEnable", function(self) self:SetAlpha(1) end)
     b:SetScript("OnDisable", function(self) self:SetAlpha(0.45) end)
@@ -181,6 +278,8 @@ local function Page(key)
     for _, t in ipairs(def.tabs or {}) do if t.key == key then return t end end
 end
 function B.HasPage(key) return Page(key) ~= nil end
+-- A page's frame, once it has been shown (the layout check runs exercises on it).
+function B.PageFrame(key) local p = Page(key); return p and p.frame end
 
 local function Header()
     local h = CreateFrame("Frame", nil, book)
@@ -209,7 +308,7 @@ local function Header()
     book.fill:SetSize(1, 8)
     book.meta = U.Text(h, 14, { 0.85, 0.75, 0.62 }, "RIGHT")
     book.meta:SetPoint("TOPRIGHT", book.bar, "BOTTOMRIGHT", 0, -6)
-    local close = U.Button(h, "X", 34, 30, function() book:Hide() end)
+    local close = U.Button(h, "✕", 34, 30, function() book:Hide() end)
     close:SetPoint("TOPRIGHT", -14, -14)
 end
 
@@ -225,8 +324,9 @@ local function Switch()
             b = U.Button(book.head, def.name, 100, 28, function() if ns.Lang() and ns.Lang().id ~= id then ns.SetLang(id) end end, "tab", 16)
             switch[id] = b
         end
+        b.text:SetText(def.name)
+        b:SetWidth(math.max(90, math.min(200, U.Longest(b.text) + 28)))
         b:SetLabel(def.name)
-        b:SetWidth(math.max(90, math.min(200, (b.text:GetStringWidth() or 60) + 28)))
         b:ClearAllPoints()
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", book.mark, "RIGHT", 26, 0) end
         local on = def == cur
@@ -276,8 +376,8 @@ local function Tabs()
             t = U.Button(book, p.label, 150, 34, function() B.Show(key) end, "tab", 17)
             tabs[key] = t
         end
-        t:SetLabel(p.label)
         t:SetWidth(step - 6)
+        t:SetLabel(p.label)
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", x, -100)
         t:Show()

@@ -3,6 +3,8 @@
 -- A broken definition is refused with a plain reason and never stops the other languages.
 --
 -- A definition: { id, name, units, lessons } and, all optional:
+--   a lesson's plain = text   its title without the language's script, for outside the book (the
+--                             minimap button's tooltip is in the game's font, which has no baked words)
 --   font = path               a font for text in the language (Arabic: its baked glyphs)
 --   voice = { "hint", ... }   parts of Windows voice names that speak it ("Arabic", "Hoda")
 --   kinds[name] = { applies = function(it) -> bool, weight = n, make = function(it, ex) end }
@@ -24,7 +26,9 @@
 -- through the global Sirr:
 --   Sirr.RegisterLanguage(def) -> true, or false and the reason      Sirr.version
 --   Sirr.UI        the book's building blocks (Text, TText, Target, Card, Button, Tex, colours ...)
---   Sirr.Book      Show(key, ...), Frame(), Current(), HasPage(key)
+--                  and text that fits: Fit(fs, width) -> height (shrinks to 14, or 26 in the
+--                  language's font, then wraps), Height(fs, width), Lines(fs, width), Longest(fs)
+--   Sirr.Book      Show(key, ...), Frame(), Current(), HasPage(key), PageFrame(key)
 --   Sirr.Speech    Say(text), CanSpeak(), Voice() (the current language's pick, else its voice hints)
 --   Sirr.Practice  Others(it, key), Make(it, kind), Start, Hide, Current, Progress (exercises)
 --   Sirr.P()       the current language's progress (xp, done, srs, known, streak, traced, resume ...)

@@ -23,11 +23,17 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install the Lua runner
-        run: pip install "lupa==2.8"
+      - name: Install the Lua runner, and Pillow and fontTools for the layout check
+        run: pip install "lupa==2.8" pillow fonttools
 
       - name: Run the tests
         run: |
           out=$(python3 tests/run.py 2>&1) || { echo "$out" | tail -30; exit 1; }
           if echo "$out" | grep -qE "FAILED|Error"; then echo "$out" | grep -E "FAILED|Error"; exit 1; fi
           echo "$(echo "$out" | grep -cE '^ok') checks passed"
+
+      # Opens every page (both made-up languages, long texts too) on a 720p, 1080p and 4K screen
+      # with Window size at its least, 100% and most, and fails if any text leaves its box,
+      # overlaps another, is cut short or has a letter its font lacks.
+      - name: Layout check
+        run: python3 tools/check_layout.py

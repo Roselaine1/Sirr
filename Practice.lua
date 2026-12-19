@@ -212,9 +212,12 @@ end
 local ui
 local run   -- { list, at, right, extra, onDone, onAnswer }
 
+local UW, UH = 760, 540     -- the exercise card
+local TW = 700              -- its texts' width
+
 local function Build(parent)
     ui = CreateFrame("Frame", nil, parent)
-    ui:SetSize(760, 560)
+    ui:SetSize(UW, UH)
     local paper = U.Tex(ui, "BACKGROUND", 0.98, 0.94, 0.85, 1)
     paper:SetAllPoints()
     U.Border(ui, U.INK[1], U.INK[2], U.INK[3], 0.25)
@@ -223,37 +226,27 @@ local function Build(parent)
     ui.prog = U.Tex(ui, "OVERLAY", U.WINE[1], U.WINE[2], U.WINE[3], 1)
     ui.prog:SetPoint("LEFT", ui.track, "LEFT"); ui.prog:SetHeight(8)
     ui.ask = U.Text(ui, 20, U.INK)
-    ui.ask:SetPoint("TOPLEFT", 24, -44); ui.ask:SetPoint("RIGHT", -24, 0)
-    ui.big = U.Text(ui, 64, U.INK, "CENTER")
-    ui.big:SetPoint("TOP", 0, -90); ui.big:SetWidth(700)
-    ui.english = U.Text(ui, 30, U.INK, "CENTER")
-    ui.english:SetPoint("TOP", 0, -110); ui.english:SetWidth(700)
-    ui.sub = U.Text(ui, 18, U.FADED, "CENTER")
-    ui.sub:SetPoint("TOP", 0, -172); ui.sub:SetWidth(700)
-    ui.shown = U.Text(ui, 40, U.INK, "CENTER")
-    ui.shown:SetPoint("TOP", 0, -172); ui.shown:SetWidth(700)
-    ui.shownSub = U.Text(ui, 18, U.WINE, "CENTER")
-    ui.shownSub:SetPoint("TOP", 0, -240); ui.shownSub:SetWidth(700)
+    ui.ask:SetPoint("TOPLEFT", 24, -38); ui.ask:SetWidth(UW - 48)
+    -- (the rest is placed top to bottom by Flow, each as tall as its text)
+    ui.big = U.Text(ui, 64, U.INK, "CENTER"); ui.big:SetWidth(TW)
+    ui.english = U.Text(ui, 30, U.INK, "CENTER"); ui.english:SetWidth(TW)
+    ui.sub = U.Text(ui, 18, U.FADED, "CENTER"); ui.sub:SetWidth(TW)
+    ui.shown = U.Text(ui, 40, U.INK, "CENTER"); ui.shown:SetWidth(TW)
+    ui.shownSub = U.Text(ui, 18, U.WINE, "CENTER"); ui.shownSub:SetWidth(TW)
     ui.reveal = U.Button(ui, "Check", 180, 40, function() P.Reveal() end, "main", 18)
-    ui.reveal:SetPoint("TOP", 0, -250)
     ui.yes = U.Button(ui, "", 230, 44, function() P.Grade(true) end, "main", 18)
-    ui.yes:SetPoint("TOP", -125, -350)
     ui.no = U.Button(ui, "", 230, 44, function() P.Grade(false) end, "plain", 18)
-    ui.no:SetPoint("TOP", 125, -350)
     ui.hear = U.Button(ui, "Hear it", 140, 34, function() if run and run.ex then ns.Speech.Say(run.ex.hear or run.ex.say) end end)
-    ui.hear:SetPoint("TOP", 0, -204)
     ui.opts = {}
     for i = 1, 4 do
         local b = U.Button(ui, "", 340, 62, function(self) P.Choose(self.i) end, "plain", 22)
         b.i = i
-        b:SetPoint("TOPLEFT", (i % 2 == 1) and 30 or 390, -254 - math.floor((i - 1) / 2) * 74)
         ui.opts[i] = b
     end
     -- building: the answer so far (right to left), the tiles, undo and check
-    ui.answer = U.Text(ui, 40, U.INK, "CENTER")
-    ui.answer:SetPoint("TOP", 0, -110); ui.answer:SetWidth(700)
+    ui.answer = U.Text(ui, 40, U.INK, "CENTER"); ui.answer:SetWidth(TW)
     ui.answerLine = U.Tex(ui, "ARTWORK", U.INK[1], U.INK[2], U.INK[3], 0.3)
-    ui.answerLine:SetPoint("TOP", 0, -176); ui.answerLine:SetSize(600, 2)
+    ui.answerLine:SetSize(600, 2)
     ui.tiles = {}
     for i = 1, 8 do
         local b = U.Button(ui, "", 78, 56, function(self) P.Tile(self.i) end, "plain", 30)
@@ -261,23 +254,91 @@ local function Build(parent)
         ui.tiles[i] = b
     end
     ui.undo = U.Button(ui, "Undo", 120, 34, function() P.Undo() end)
-    ui.undo:SetPoint("TOPLEFT", 230, -330)
     ui.check = U.Button(ui, "Check", 160, 34, function() P.Check() end, "main")
     ui.check:SetPoint("LEFT", ui.undo, "RIGHT", 12, 0)
     ui.feedback = U.Text(ui, 20, U.INK)
-    ui.feedback:SetPoint("BOTTOMLEFT", 30, 34); ui.feedback:SetPoint("RIGHT", -230, 0)
-    ui.feedback:SetJustifyV("BOTTOM")
+    ui.feedback:SetWidth(UW - 30 - 230)
     ui.continue = U.Button(ui, "Continue", 170, 40, function() P.Next() end, "main", 18)
     ui.continue:SetPoint("BOTTOMRIGHT", -30, 24)
     -- the end
     ui.score = U.Text(ui, 56, U.WINE, "CENTER")
-    ui.score:SetPoint("TOP", 0, -120); ui.score:SetWidth(700)
+    ui.score:SetPoint("TOP", 0, -100); ui.score:SetWidth(TW)
     ui.result = U.Text(ui, 20, U.INK, "CENTER")
-    ui.result:SetPoint("TOP", ui.score, "BOTTOM", 0, -16); ui.result:SetWidth(680)
-    ui.done1 = U.Button(ui, "", 260, 40, nil, "main", 18)
-    ui.done1:SetPoint("TOP", ui.result, "BOTTOM", -140, -30)
-    ui.done2 = U.Button(ui, "", 260, 40, nil, "plain", 18)
-    ui.done2:SetPoint("TOP", ui.result, "BOTTOM", 140, -30)
+    ui.result:SetPoint("TOP", ui.score, "BOTTOM", 0, -12); ui.result:SetWidth(680)
+    ui.done1 = U.Button(ui, "", 300, 40, nil, "main", 18)
+    ui.done1:SetPoint("TOPRIGHT", ui.result, "BOTTOM", -8, -26)
+    ui.done2 = U.Button(ui, "", 300, 40, nil, "plain", 18)
+    ui.done2:SetPoint("TOPLEFT", ui.result, "BOTTOM", 8, -26)
+end
+
+-- Places what's shown top to bottom, each part as tall as its text (texts shrink a little to fit,
+-- then wrap), so nothing overlaps whatever its length.
+local function Flow()
+    local ex = run and run.ex
+    local y = 38 + U.Fit(ui.ask, UW - 48) + 8
+    local function Put(r, h, gap)
+        if not r:IsShown() then return end
+        r:ClearAllPoints()
+        r:SetPoint("TOP", ui, "TOP", 0, -y)
+        y = y + h + (gap or 10)
+    end
+    local function TextRow(fs) return fs:IsShown() and U.Fit(fs, TW, fs ~= ui.sub and fs ~= ui.shownSub) or 0 end
+    Put(ui.big, TextRow(ui.big), 4)
+    Put(ui.english, TextRow(ui.english), 4)
+    Put(ui.sub, TextRow(ui.sub), 12)
+    if ex and ex.build then
+        local ah = math.max(U.Fit(ui.answer, TW, true), 40 * U.LINE)
+        Put(ui.answer, ah, 4)
+        ui.answerLine:ClearAllPoints(); ui.answerLine:SetPoint("TOP", ui, "TOP", 0, -y)
+        y = y + 18
+        -- the tiles, centred, rows as tall as their tallest tile
+        local n = #ex.build.tiles
+        local wide = ex.build.wide                  -- whole words: wider tiles, up to four a row
+        local w, gap, per = wide and 170 or 78, wide and 180 or 86, wide and 4 or 8
+        local row, rowH = 0, 0
+        for i = 1, n do
+            local b = ui.tiles[i]
+            local col = (i - 1) % per
+            if col == 0 and i > 1 then y = y + rowH + 8; rowH = 0; row = row + 1 end
+            local inRow = math.min(per, n - row * per)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", (UW - inRow * gap) / 2 + col * gap, -y)
+            -- (a row's tiles line up at the top; the row is as tall as its tallest)
+            rowH = math.max(rowH, b:GetHeight())
+            if w ~= b:GetWidth() then b:SetWidth(w); b:Fit() end
+        end
+        y = y + rowH + 16
+        ui.undo:ClearAllPoints()
+        ui.undo:SetPoint("TOPLEFT", (UW - 292) / 2, -y)
+        y = y + ui.undo:GetHeight() + 10
+    end
+    Put(ui.hear, ui.hear:GetHeight(), 12)
+    Put(ui.shown, TextRow(ui.shown), 2)
+    Put(ui.shownSub, TextRow(ui.shownSub), 12)
+    Put(ui.reveal, ui.reveal:GetHeight(), 12)
+    if ui.yes:IsShown() then
+        ui.yes:ClearAllPoints(); ui.yes:SetPoint("TOPRIGHT", ui, "TOP", -10, -y)
+        ui.no:ClearAllPoints(); ui.no:SetPoint("TOPLEFT", ui, "TOP", 10, -y)
+        y = y + math.max(ui.yes:GetHeight(), ui.no:GetHeight()) + 12
+    end
+    -- the choices: two a row, each row as tall as its taller choice; one a row, full width, when a
+    -- choice's text doesn't fit half the width on one line (long phrases: Arabic never wraps there)
+    local shown = {}
+    for _, b in ipairs(ui.opts) do if b:IsShown() then shown[#shown + 1] = b end end
+    local w, per = 340, 2
+    for _, b in ipairs(shown) do b.minH = 62; b:SetWidth(340); b:Fit() end
+    for _, b in ipairs(shown) do if U.Lines(b.text, 340 - 12) > 1 then w, per = TW, 1 end end
+    for i, b in ipairs(shown) do
+        if w ~= 340 then b.minH = 46; b:SetWidth(w); b:Fit() end   -- (one a row: lower rows)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (UW - TW) / 2 + ((i - 1) % per) * 360, -y)
+        if i % per == 0 or i == #shown then
+            local h = b:GetHeight()
+            if per == 2 and i % 2 == 0 then h = math.max(h, shown[i - 1]:GetHeight()) end
+            y = y + h + (per == 2 and 12 or 6)
+        end
+    end
+    ui.flowEnd = y
 end
 
 local function HideAll()
@@ -285,8 +346,6 @@ local function HideAll()
     for _, b in ipairs(ui.opts) do b:Hide() end
     for _, b in ipairs(ui.tiles) do b:Hide() end
     for _, b in ipairs({ ui.hear, ui.undo, ui.check, ui.continue, ui.done1, ui.done2, ui.reveal, ui.yes, ui.no }) do b:Hide() end
-    ui.hear:ClearAllPoints()
-    ui.hear:SetPoint("TOP", 0, -214)
     ui.feedback:SetText("")
 end
 
@@ -295,6 +354,7 @@ local function ShowAnswerSoFar()
     local parts = {}
     for i = #ex.picked, 1, -1 do parts[#parts + 1] = ex.build.shown[ex.picked[i]] end -- right to left
     ui.answer:SetText(table.concat(parts, " "))
+    if ui.flowEnd then Flow() end
     for i, b in ipairs(ui.tiles) do
         local used = false
         for _, p in ipairs(ex.picked) do if p == b.slot then used = true end end
@@ -325,36 +385,28 @@ local function Render()
     elseif ex.build then
         ex.picked = {}
         ui.answer:Show(); ui.answerLine:Show()
-        local n = #ex.build.tiles
-        local wide = ex.build.wide                  -- whole words: wider tiles, up to four a row
-        local w, gap, per = wide and 170 or 78, wide and 180 or 86, wide and 4 or 8
+        local w = ex.build.wide and 170 or 78       -- whole words: wider tiles
         for i, slot in ipairs(ex.build.tiles) do
             local b = ui.tiles[i]
             b.slot = slot
-            U.Target(b.text)
-            b:SetLabel(ex.build.shown[slot])
+            U.Target(b.text, 30)
             b:SetWidth(w)
-            b:ClearAllPoints()
-            local row, col = math.floor((i - 1) / per), (i - 1) % per
-            local inRow = math.min(per, n - row * per)
-            b:SetPoint("TOPLEFT", (760 - inRow * gap) / 2 + col * gap, -200 - row * 64)
+            b:SetLabel(ex.build.shown[slot])
             b:Show()
         end
-        local rows = math.ceil(n / per)
-        ui.undo:ClearAllPoints()
-        ui.undo:SetPoint("TOPLEFT", 230, -216 - rows * 64)
         ui.undo:Show(); ui.check:Show()
         ShowAnswerSoFar()
     else
         for i, o in ipairs(ex.opts) do
             local b = ui.opts[i]
-            b:SetLabel(o.text)
             U.Target(b.text, o.size or (o.ar and 32 or 20), not o.ar)
+            b:SetLabel(o.text)
             U.Mark(b, nil)
             b:SetEnabled(true)
             b:Show()
         end
     end
+    Flow()
     if ex.say then ns.Speech.Say(ex.say) end
 end
 
@@ -379,6 +431,11 @@ local function Finish(right)
             or ("Answer: %s  ·  %s  ·  %s"):format(it.s or "", it.t or "", it.m or ""))
         ui.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
+    -- (at the bottom, beside Continue; higher up only if it would reach what's above it)
+    local fh = U.Fit(ui.feedback, UW - 30 - 230)
+    if (ui.flowEnd or 0) + 4 + fh > UH - 10 then fh = U.Fit(ui.feedback, UW - 30 - 230, true) end
+    ui.feedback:ClearAllPoints()
+    ui.feedback:SetPoint("TOPLEFT", 30, -math.max((ui.flowEnd or 0) + 4, UH - 30 - fh))
     if not ex.self and ns.Voice(it) then ns.Speech.Say(ns.Voice(it)) end
     ns.Touch()
     ui.continue:Show()
@@ -408,11 +465,10 @@ function P.Reveal()
     ui.shownSub:SetText(it.f and (it.t .. "     Written: " .. it.f) or it.t); ui.shownSub:Show()
     ex.say = ns.Voice(it)
     ui.hear:SetLabel("Play again")
-    ui.hear:ClearAllPoints()
-    ui.hear:SetPoint("TOP", 0, -290)
     ui.hear:Show()
     ui.yes:SetLabel("I said it right"); ui.no:SetLabel("Not yet")
     ui.yes:Show(); ui.no:Show()
+    Flow()
     ns.Speech.Say(ex.say)
 end
 
@@ -471,7 +527,7 @@ function P.Start(page, list, opts)
     if not ui then Build(page) end
     ui:SetParent(page)
     ui:ClearAllPoints()
-    ui:SetPoint("TOP", page, "TOP", 0, -20)
+    ui:SetPoint("TOP", page, "TOP", 0, -16)
     ui:Show()
     run = { list = list, at = opts.at or 1, right = opts.right or 0, extra = opts.extra or 0,
         onDone = opts.onDone, onAnswer = opts.onAnswer, noRetry = opts.noRetry }
@@ -491,7 +547,7 @@ function P.End(page, score, line, b1, b2)
     ui.result:SetText(line); ui.result:Show()
     for i, spec in ipairs({ b1, b2 }) do
         local b = i == 1 and ui.done1 or ui.done2
-        U.Target(b.text)     -- "Next: <a lesson's title>"
+        U.Target(b.text, 18)     -- "Next: <a lesson's title>"
         if spec then
             b:SetLabel(spec[1])
             b:SetScript("OnClick", spec[2])

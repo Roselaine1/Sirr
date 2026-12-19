@@ -563,7 +563,7 @@ SirrDB.set.lang = "xx"
 
 -- its buttons, its place, combat, the book
 ShowQuiz(); Q.Frame().close:Click()
-ok(not SirrPopQuiz:IsShown() and SirrDB.set.quiz.pausedUntil == 0, "X closes the card (no pause)")
+ok(not SirrPopQuiz:IsShown() and SirrDB.set.quiz.pausedUntil == 0 and Q.Frame().close.text:GetText() == "✕", "✕ closes the card (no pause)")
 ShowQuiz()
 local f = Q.Frame()
 f.__left, f.__top = 300, 700
@@ -642,6 +642,31 @@ HideAll()
 M.cond = {}
 table.remove(ns.Langs); ns.LANG.yy = nil
 ok(#M.errors == 0, "pop quizzes: no errors " .. table.concat(M.errors, " | "))
+
+-- === text that fits: shrinks to 14 (26 in a language's own font), then wraps; never cut short =====
+-- (MOCK.measure isn't set here, so widths are the mock's rough guess: half the size per letter.
+-- tools/check_layout.py measures every page with the real fonts.)
+do
+    local U = ns.UI
+    local fs = U.Text(UIParent, 20)
+    fs:SetText("short")
+    ok(U.Fit(fs, 300) and fs.size == 20, "a text that fits keeps its size")
+    fs:SetText(("x"):rep(40))                      -- 40 x 20 x 0.5 = 400 wide: fits at 14 in 300
+    U.Fit(fs, 300)
+    ok(fs.size < 20 and fs.size >= 14 and U.Lines(fs, 300) == 1, "a little too long: it shrinks onto one line (" .. fs.size .. ")")
+    fs:SetText(("word "):rep(30))
+    local h = U.Fit(fs, 300)
+    ok(fs.size == 20 and U.Lines(fs, 300) > 1 and h >= U.Lines(fs, 300) * 20 * 1.76, "far too long: it wraps at its own size, and says how tall it is")
+    local tt = U.TText(UIParent, 40)
+    ok(not tt.target, "a language without a font of its own: its text shrinks like Sirr's")
+    local b = U.Button(UIParent, "", 120, 30, nil, "plain", 16)
+    ok(b:GetHeight() >= 16 * 1.76, "a button is at least a line of its label tall")
+    b:SetLabel("A label far too long to fit on this button on one line at all")
+    ok(b:GetHeight() > 30 and b.text.size == 16 and U.Lines(b.text, 108) > 1, "a label too long even at 14 wraps at its size, and the button grows for it")
+    local cut = false
+    for _, f in ipairs(M.frames) do if f.__kind == "FontString" and (f.__maxLines or f.__nowrap) then cut = true end end
+    ok(not cut, "no text anywhere is limited to some lines or one line (they'd end in \"...\")")
+end
 
 -- === no_language: the core alone ==============================================================
 SirrBook:Hide()

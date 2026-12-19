@@ -99,11 +99,11 @@ local function Page(page)
     end)
     reset:SetPoint("LEFT", mm, "RIGHT", 8, 0)
     local where = U.Text(h, 14, U.FADED)
-    where:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -6); where:SetWidth(440); where:SetMaxLines(1)
+    where:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -6); where:SetWidth(440)
     where:SetText("Hidden: open the book from the game's AddOns menu.")
     local db = ns.P()
     local progress = U.Text(h, 15, U.INK)
-    progress:SetPoint("TOPLEFT", where, "BOTTOMLEFT", 0, -8); progress:SetWidth(440); progress:SetMaxLines(2)
+    progress:SetPoint("TOPLEFT", where, "BOTTOMLEFT", 0, -8); progress:SetWidth(440)
     local done = 0
     for _ in pairs(db.done) do done = done + 1 end
     local lines = ("Contracts fulfilled: %d of %d  ·  Cards in your deck: %d"):format(done, #def.lessons, ns.DeckSize())
@@ -126,7 +126,6 @@ local function Page(page)
         local out = {}
         for _, c in ipairs(choices) do
             local b = U.Button(h, c[2], w, 28, function() pick(c[1]); B.Show("settings") end, c[1] == current and "main" or "plain", 14)
-            b.text:SetWordWrap(false)
             b:SetPoint("TOPLEFT", x, -y)
             x = x + w + 6
             out[#out + 1] = b
@@ -146,7 +145,7 @@ local function Page(page)
     end, function(v) return ns.Quiz and ns.Quiz.LOUDNESS[v] or tostring(v) end)
     sound:SetPoint("TOPLEFT", 540, -446)
     local note = U.Text(h, 13, U.FADED)
-    note:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", 0, -2); note:SetWidth(440); note:SetMaxLines(2)
+    note:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", 0, -2); note:SetWidth(440)
     note:SetText("Only when you're idle: on a flight path, or standing still in town for a minute. Never in combat or a dungeon.")
 end
 

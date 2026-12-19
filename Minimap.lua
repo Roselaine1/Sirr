@@ -57,7 +57,8 @@ local function Build()
         if def then
             local due = #ns.Due()
             local nextL = ns.NextLesson()
-            GameTooltip:AddLine(nextL and ("Next contract: " .. nextL.t) or "Every contract fulfilled", 1, 1, 1)
+            -- (outside the book, in the game's own font: the title without the language's script)
+            GameTooltip:AddLine(nextL and ("Next contract: " .. (nextL.plain or nextL.t)) or "Every contract fulfilled", 1, 1, 1)
             GameTooltip:AddLine(due > 0 and (due .. " cards to review") or "Review up to date", 1, 1, 1)
         else
             GameTooltip:AddLine("Install a language module to start", 1, 1, 1)

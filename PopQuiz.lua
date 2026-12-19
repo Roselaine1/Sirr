@@ -19,10 +19,9 @@ ns.Quiz = Q
 local W = 340                       -- the card's width; its height follows what it shows (Flow)
 local PAD = 14
 local INNER = W - 2 * PAD
-local HEAD = 30                     -- the dark header
+local HEAD = 34                     -- the dark header
 local FOOT = 40                     -- the footer (Not now, Open the book)
-local OPT = 32                      -- a choice's height
-local LINE = 1.76                   -- the font's line height, times its size
+local OPT = 32                      -- a choice's height (taller when its text wraps)
 local MOST = 420                    -- the tallest the card gets (for fitting it on the screen)
 local SIZE = 0.8                    -- the card's scale next to the book's
 local CARDS = 3
@@ -129,9 +128,9 @@ end
 
 -- === THE CARD ===============================================================================
 -- The card is as tall as what it shows: each part takes a row only while it's shown (Flow), so a
--- say-it-aloud card is about 190 high and a four-choice one about 330. Text rows are sized from the
--- text's own width (lines of 1.76x the font size, the font's real line height), capped at a set
--- number of lines; longer text ends in "...".
+-- say-it-aloud card is about 200 high and a four-choice one about 340. Text rows are sized from the
+-- lines the text really takes (U.Fit: a long text shrinks a little, then wraps; lines are 1.76x the
+-- font size, the font's real line height). Nothing is cut short.
 local Render, Answer, Reveal, Next
 
 local function Within(fn)
@@ -162,24 +161,12 @@ local function Small(parent, text, w, onClick, style, size)
     return U.Button(parent, text, w, 24, onClick, style, size or 13)
 end
 
--- How many lines a text takes at the width (at most `most`), from its unwrapped width.
-local function Lines(fs, most)
-    local text = fs:GetText() or ""
-    if text == "" then return 1 end
-    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0
-    local width = fs:GetWidth() or INNER
-    if w <= width then return 1 end
-    -- wrapping at word ends takes a little more room than the bare width: a bit to spare
-    return math.max(1, math.min(most or 1, math.ceil(w * 1.08 / width)))
-end
-local function TextRow(fs) return Lines(fs, fs.most) * fs.size * LINE end
+-- A text row's height: the text fitted to its width (shrunk a little, then wrapped).
+local function TextRow(fs) return U.Fit(fs, fs:GetWidth() or INNER, fs == card.big or fs == card.shown or fs == card.english) end
 
-local function Text(size, color, justify, most)
+local function Text(size, color, justify)
     local fs = U.Text(card, size, color, justify or "CENTER")
     fs:SetWidth(INNER)
-    fs.most = most or 1
-    fs:SetMaxLines(fs.most)
-    if fs.most == 1 then fs:SetWordWrap(false) end
     return fs
 end
 
@@ -219,14 +206,12 @@ local function Build()
     card.title:SetText("Sirr")
     card.mark = U.Text(head, 17, U.GOLD)
     card.mark:SetPoint("LEFT", card.title, "RIGHT", 8, 0); card.mark:SetJustifyV("MIDDLE")
-    card.mark:SetWidth(60); card.mark:SetWordWrap(false)
-    -- the language (another one's cards when clicked, if another has any)
-    card.lang = U.Button(head, "", 120, 20, function() Q.Other() end, "tab", 13)
-    card.lang:SetPoint("LEFT", card.title, "RIGHT", 76, 0)
+    -- the language, with ▾ (another one's cards when clicked, if another has any), and ✕
+    card.lang = U.Button(head, "", 120, 24, function() Q.Other() end, "tab", 13)
+    card.lang:SetPoint("LEFT", card.mark, "RIGHT", 10, 0)
     card.lang.bg:SetVertexColor(0.22, 0.14, 0.14, 1)
     card.lang.text:SetTextColor(0.80, 0.72, 0.56)
-    card.lang.text:SetWordWrap(false)
-    card.close = U.Button(head, "X", 24, 20, function() card:Hide() end, "plain", 13)
+    card.close = U.Button(head, "✕", 26, 24, function() card:Hide() end, "plain", 13)
     card.close:SetPoint("RIGHT", -5, 0)
 
     -- how far (a thin meter), "1 of 3 · the question"
@@ -234,12 +219,12 @@ local function Build()
     card.track:SetPoint("TOPLEFT", PAD, -(HEAD + 8)); card.track:SetSize(INNER, 4)
     card.prog = U.Tex(card, "OVERLAY", U.WINE[1], U.WINE[2], U.WINE[3], 1)
     card.prog:SetPoint("TOPLEFT", card.track, "TOPLEFT"); card.prog:SetSize(1, 4)
-    card.ask = Text(13, U.FADED, "LEFT", 1)
+    card.ask = Text(13, U.FADED, "LEFT")
     card.ask:SetPoint("TOPLEFT", PAD, -(HEAD + 16))
     -- the prompt: a text in the language (big, sub) or in English
-    card.big = Text(22, U.INK, "CENTER", 2)
-    card.english = Text(17, U.INK, "CENTER", 2)
-    card.sub = Text(12, U.FADED, "CENTER", 1)
+    card.big = Text(22, U.INK, "CENTER")
+    card.english = Text(17, U.INK, "CENTER")
+    card.sub = Text(12, U.FADED, "CENTER")
     card.hear = U.Button(card, "Hear it", 96, 22, Within(function()
         if run and run.ex then
             ns.Speech.Say(run.ex.hear or run.ex.say)
@@ -247,8 +232,8 @@ local function Build()
         end
     end), "plain", 13)
     -- Check shows the answer (said aloud) and you grade yourself; or four choices
-    card.shown = Text(22, U.INK, "CENTER", 2)
-    card.shownSub = Text(12, U.WINE, "CENTER", 1)
+    card.shown = Text(22, U.INK, "CENTER")
+    card.shownSub = Text(12, U.WINE, "CENTER")
     card.check = U.Button(card, "Check", 120, 28, Within(function() Reveal() end), "main", 15)
     card.yes = U.Button(card, "", 150, 28, Within(function() Answer(true) end), "main", 14)
     card.no = U.Button(card, "", 150, 28, Within(function() Answer(false) end), "plain", 14)
@@ -256,16 +241,15 @@ local function Build()
     for i = 1, 4 do
         local b = U.Button(card, "", INNER, OPT, Within(function(self) Answer(self.i) end), "plain", 15)
         b.i = i
-        b.text:SetWordWrap(false)
         card.opts[i] = b
     end
     -- after an answer: a line and Next
-    card.feedback = Text(13, U.INK, "LEFT", 2)
+    card.feedback = Text(13, U.INK, "LEFT")
     card.feedback:SetWidth(INNER - 100)
     card.next = U.Button(card, "Next", 90, 26, Within(function() Next() end), "main", 14)
     -- the end
-    card.score = Text(34, U.WINE, "CENTER", 1)
-    card.result = Text(14, U.INK, "CENTER", 2)
+    card.score = Text(34, U.WINE, "CENTER")
+    card.result = Text(14, U.INK, "CENTER")
     card.done = U.Button(card, "Close", 120, 28, function() card:Hide() end, "main", 15)
 
     -- the footer: Not now, Open the book, and how the deck stands
@@ -285,7 +269,7 @@ local function Build()
     card.book:SetPoint("LEFT", card.later, "RIGHT", 6, 0)
     card.status = U.Text(card, 11, U.FADED, "RIGHT")
     card.status:SetPoint("BOTTOMRIGHT", -PAD, 6); card.status:SetWidth(INNER - 80 - 6 - 112 - 8)
-    card.status:SetMaxLines(2); card.status:SetJustifyV("BOTTOM")
+    card.status:SetJustifyV("BOTTOM")
 
     card:SetScript("OnHide", function()
         run = nil
@@ -296,31 +280,31 @@ end
 
 -- Lays the shown parts out top to bottom and sets the card's height to fit them.
 local function Flow()
-    local y = HEAD + 16 + 13 * LINE + 6       -- under the meter and the question line
+    local y = HEAD + 16 + TextRow(card.ask) + 4      -- under the meter and the question line
     local function Put(r, h, gap, x, point)
         if not r:IsShown() then return end
         r:ClearAllPoints()
         r:SetPoint(point or "TOP", card, "TOP", x or 0, -y)
         y = y + h + (gap or 6)
     end
-    for _, r in ipairs({ card.score, card.big, card.english, card.sub }) do Put(r, TextRow(r), 4) end
-    Put(card.result, TextRow(card.result))
-    Put(card.hear, 22)
-    Put(card.shown, TextRow(card.shown), 2)
-    Put(card.shownSub, TextRow(card.shownSub))
-    Put(card.check, 28, 8)
-    Put(card.done, 28, 8)
+    for _, r in ipairs({ card.score, card.big, card.english, card.sub }) do Put(r, r:IsShown() and TextRow(r) or 0, 4) end
+    Put(card.result, card.result:IsShown() and TextRow(card.result) or 0)
+    Put(card.hear, card.hear:GetHeight())
+    Put(card.shown, card.shown:IsShown() and TextRow(card.shown) or 0, 2)
+    Put(card.shownSub, card.shownSub:IsShown() and TextRow(card.shownSub) or 0)
+    Put(card.check, card.check:GetHeight(), 8)
+    Put(card.done, card.done:GetHeight(), 8)
     if card.yes:IsShown() then
         card.yes:ClearAllPoints(); card.yes:SetPoint("TOPLEFT", PAD, -y)
         card.no:ClearAllPoints(); card.no:SetPoint("TOPRIGHT", -PAD, -y)
-        y = y + 28 + 8
+        y = y + math.max(card.yes:GetHeight(), card.no:GetHeight()) + 8
     end
-    for _, b in ipairs(card.opts) do Put(b, OPT, 4) end
+    for _, b in ipairs(card.opts) do Put(b, b:GetHeight(), 4) end
     if card.next:IsShown() then
         y = y + 2
         card.feedback:ClearAllPoints(); card.feedback:SetPoint("TOPLEFT", PAD, -y)
         card.next:ClearAllPoints(); card.next:SetPoint("TOPRIGHT", -PAD, -y)
-        y = y + math.max(26, TextRow(card.feedback)) + 6
+        y = y + math.max(card.next:GetHeight(), TextRow(card.feedback)) + 6
     end
     card:SetHeight(math.floor(y + FOOT + 0.5))
 end
@@ -337,7 +321,10 @@ local function Frame()
     local def = ns.Lang()
     U.Target(card.mark)
     card.mark:SetText(def.text.mark or "")
-    card.lang:SetLabel(def.name)
+    local label = def.name .. " ▾"
+    card.lang.text:SetText(label)
+    card.lang:SetWidth(math.min(140, U.Longest(card.lang.text) + 22))
+    card.lang:SetLabel(label)
     card.lang:SetEnabled(#Candidates() > 1)
     local due, r = #ns.Due(), ns.Ready()
     card.status:SetText(("%d due · %d%% known"):format(due, math.floor(r.known * 100 + 1e-6)))
@@ -353,10 +340,7 @@ Render = function()
     for _, r in ipairs({ card.sub, card.shown, card.shownSub, card.feedback }) do U.Target(r) end
     if ex.big then
         -- a letter alone (no meaning) big on one line; words and phrases smaller, on up to two
-        local letter = not ex.it.m
-        U.Target(card.big, letter and 36 or 22)
-        card.big.most = letter and 1 or 2
-        card.big:SetMaxLines(card.big.most)
+        U.Target(card.big, not ex.it.m and 36 or 22)
         card.big:SetText(ex.big); card.big:Show()
     end
     if ex.sub then card.sub:SetText(ex.sub); card.sub:Show() end
@@ -375,8 +359,8 @@ Render = function()
     else
         for i, o in ipairs(ex.opts) do
             local b = card.opts[i]
-            b:SetLabel(o.text)
             U.Target(b.text, o.ar and 16 or 14, not o.ar)
+            b:SetLabel(o.text)
             U.Mark(b, nil)
             b:SetEnabled(true)
             b:Show()
@@ -539,6 +523,8 @@ function Q.Lang() return run and run.lang end
 function Q.Current() return run and run.ex end
 function Q.List() return run and run.list end
 function Q.Frame() return card end
+-- Sizes and places the card again (for the layout check, after the screen or Window size changed).
+function Q.Place() if card then Place() end end
 
 ns.Listen("LOADED", function()
     last = time()           -- the first quiz comes a while after logging in, not at once

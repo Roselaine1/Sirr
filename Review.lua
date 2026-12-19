@@ -60,16 +60,18 @@ local function Page(page, mode)
     local about = U.Text(h, 17, U.FADED)
     about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6); about:SetWidth(900)
     about:SetText("Everything from fulfilled contracts goes into this deck. Cards you get right come back later and later; cards you miss come back tomorrow.")
+    -- what's below starts under the title and this line, however many lines it takes
+    local top = 24 + U.Height(title) + 6 + U.Height(about, 900) + 14
     local db = ns.P()
     local items = ns.Lang().items
     local due = ns.Due()
     local size = ns.DeckSize()
     if size == 0 then
         local empty = U.Text(h, 20, U.INK)
-        empty:SetPoint("TOPLEFT", 30, -130); empty:SetWidth(800)
+        empty:SetPoint("TOPLEFT", 30, -top); empty:SetWidth(800)
         empty:SetText("Your deck is empty. Fulfil your first contract and its words land here.")
         local go = U.Button(h, "To the contracts", 220, 40, function() B.Show("contracts") end, "main", 18)
-        go:SetPoint("TOPLEFT", 30, -180)
+        go:SetPoint("TOPLEFT", 30, -(top + U.Height(empty, 800) + 14))
         return
     end
     -- three numbers, then how well you know the deck, box by box
@@ -85,7 +87,7 @@ local function Page(page, mode)
     local stats = { { #due, "due today" }, { size, "cards in the deck" }, { well, "well known" } }
     for i, s in ipairs(stats) do
         local n = U.Text(h, 44, U.WINE)
-        n:SetPoint("TOPLEFT", 30 + (i - 1) * 220, -136)
+        n:SetPoint("TOPLEFT", 30 + (i - 1) * 220, -top)
         n:SetText(tostring(s[1]))
         local l = U.Text(h, 16, U.INK)
         l:SetPoint("TOPLEFT", n, "BOTTOMLEFT", 0, -2)
@@ -94,13 +96,13 @@ local function Page(page, mode)
     local most = 1
     for _, n in ipairs(boxes) do most = math.max(most, n) end
     local label = U.Text(h, 15, U.FADED)
-    label:SetPoint("TOPLEFT", 30, -244)
+    label:SetPoint("TOPLEFT", 30, -(top + 112))
     label:SetText("Cards by how well you know them")
     for i, n in ipairs(boxes) do
         local bar = U.Tex(h, "ARTWORK", U.WINE[1], U.WINE[2], U.WINE[3], 0.85)
         local height = math.max(3, 110 * n / most)
         bar:SetSize(56, height)
-        bar:SetPoint("BOTTOMLEFT", h, "TOPLEFT", 30 + (i - 1) * 66, -384)
+        bar:SetPoint("BOTTOMLEFT", h, "TOPLEFT", 30 + (i - 1) * 66, -(top + 252))
         local t = U.Text(h, 13, U.FADED, "CENTER")
         t:SetPoint("TOP", bar, "BOTTOM", 0, -4); t:SetWidth(56)
         t:SetText(({ "new", "1", "2", "3", "4", "5+" })[i])
@@ -108,7 +110,7 @@ local function Page(page, mode)
     local go = U.Button(h, #due > 0 and ("Review " .. math.min(15, #due) .. " cards") or "Nothing due today", 240, 42, function()
         Run(page, { unpack(ns.Shuffle(due), 1, math.min(15, #due)) }, true)
     end, "main", 18)
-    go:SetPoint("TOPLEFT", 30, -436)
+    go:SetPoint("TOPLEFT", 30, -(top + 306))
     go:SetEnabled(#due > 0)
     local extra = U.Button(h, "Extra practice (any 10)", 240, 42, function()
         local all = {}

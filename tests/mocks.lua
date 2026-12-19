@@ -59,14 +59,16 @@ function METHODS:SetAllPoints(rel)
     self.__points = { { "TOPLEFT", rel or self.__parent, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", rel or self.__parent, "BOTTOMRIGHT", 0, 0 } }
 end
 function METHODS:SetJustifyH(j) self.__justify = j end
--- (the preview draws these as the game does: at most n lines, or one line cut with "...")
+function METHODS:SetJustifyV(j) self.__justifyV = j end
+-- (render.py treats these as the game does: at most n lines, or one line cut with "...", which
+-- the layout check reports: Sirr's texts wrap or shrink instead)
 function METHODS:SetMaxLines(n) self.__maxLines = n end
 function METHODS:SetWordWrap(v) self.__nowrap = not v end
 function METHODS:GetPoint(i) local p = self.__points[i or 1]; if p then return unpack(p) end end
-function METHODS:SetSize(w, h) self.__w, self.__h = w, h; self.__wsetreal = true end
+function METHODS:SetSize(w, h) self.__w, self.__h = w, h; self.__wsetreal = true; self.__hset = true end
 function METHODS:SetWidth(w) self.__w = w; self.__wsetreal = true end
 function METHODS:SetClipsChildren(v) self.__clips = v end
-function METHODS:SetHeight(h) self.__h = h end
+function METHODS:SetHeight(h) self.__h = h; self.__hset = true end
 function METHODS:GetWidth() return self.__w end
 function METHODS:GetHeight() return self.__h end
 function METHODS:GetSize() return self.__w, self.__h end
@@ -100,8 +102,11 @@ end
 function METHODS:SetFontObject(obj) self.__font = "GameFontObject"; self.__fontObject = obj end
 function METHODS:GetStringHeight() return (self.__fontSize or 14) * 1.4 end
 function METHODS:GetStringWidth() return #(self.__text or "") * 7 end
--- the text's width on one line: MOCK.measure(font, size, text) when set (the previews measure with
--- the real font), else a rough guess
+-- the text's width on one line: MOCK.measure(font, size, text) when set (tools/render.py sets it:
+-- the previews and the layout check measure with the real font files), else a rough guess of half
+-- the font size per letter (Amiri's letters average a little less, so the tests' guess is on the
+-- wide side). Heights pinned in the tests (the pop quiz's) come from this guess; the real widths
+-- are checked by tools/check_layout.py on every page.
 function METHODS:GetUnboundedStringWidth()
     if M.measure then return M.measure(self.__font, self.__fontSize or 14, self.__text or "") end
     return #(self.__text or "") * (self.__fontSize or 14) * 0.5

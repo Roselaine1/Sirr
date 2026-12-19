@@ -35,7 +35,7 @@ local function MapPage(page)
     local sub = U.TText(hero, 18, U.FADED)
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6); sub:SetWidth(296)
     local glyph = U.TText(hero, 60, U.WINE, "CENTER")
-    glyph:SetPoint("TOP", 0, -200); glyph:SetWidth(310)
+    glyph:SetWidth(310)
     local go = U.Button(hero, "", 240, 40, nil, "main", 18)
     go:SetPoint("BOTTOM", 0, 110)
     local rev = U.Button(hero, "", 240, 34, function() B.Show("review") end)
@@ -48,8 +48,8 @@ local function MapPage(page)
         if type(own) == "string" then
             glyph:SetText(own)
         else
-            glyph:SetText(nextL.items[1].s or "")
             U.Target(glyph, 54)
+            glyph:SetText(nextL.items[1].s or "")
         end
         go:SetLabel(db.resume[nextL.id] and "Continue the contract" or not next(db.done) and "Start the course" or "Take the contract")
         go:SetScript("OnClick", function() B.Show("lesson", nextL.id) end)
@@ -63,6 +63,11 @@ local function MapPage(page)
         go:SetScript("OnClick", function() B.Show("review") end)
     end
     rev:SetLabel(due > 0 and ("Review: " .. due .. " due") or "Review deck")
+    -- the big picture under the title and subtitle (each shrinks a little, then wraps, when long)
+    local top = 16 + U.Fit(who, 296) + 8 + U.Fit(title, 296) + 6 + U.Fit(sub, 296)
+    local gh = glyph:GetText() ~= "" and U.Fit(glyph, 310, true) or 0
+    local room = 540 - 160 - top                          -- down to the Take the contract button
+    glyph:SetPoint("TOP", 0, -(top + math.max(12, (room - gh) / 2)))
     local plan = U.Text(hero, 14, U.FADED, "CENTER")
     plan:SetPoint("BOTTOM", 0, 14); plan:SetWidth(300)
     plan:SetText("About 20 minutes a day: a quick round or your reviews first, then one new contract.")
@@ -79,23 +84,33 @@ local function MapPage(page)
         local why = U.Text(sc.child, 15, U.BAD)
         why:SetPoint("TOPLEFT", 0, 0); why:SetWidth(600)
         why:SetText(table.concat(failed, "\n"))
-        y = y + (why:GetStringHeight() or 20) * #failed + 12
+        y = y + U.Height(why, 600) + 12
     end
     for ui, unit in ipairs(def.units) do
         local done, total = 0, 0
         for _, L in ipairs(def.lessons) do
             if L.u == ui then total = total + 1; if db.done[L.id] then done = done + 1 end end
         end
+        local count = U.Text(sc.child, 15, U.FADED, "RIGHT")
+        count:SetPoint("TOPRIGHT", sc.child, "TOPRIGHT", -8, -y - 8)
+        count:SetText(done .. " of " .. total .. " fulfilled")
         local head = U.Text(sc.child, 22, U.WINE)
         head:SetPoint("TOPLEFT", 0, -y)
         head:SetText(("Unit %d  ·  %s"):format(ui, unit))
-        local count = U.Text(sc.child, 15, U.FADED, "RIGHT")
-        count:SetPoint("TOPRIGHT", sc.child, "TOPRIGHT", -8, -y - 6)
-        count:SetText(done .. " of " .. total .. " fulfilled")
+        local hh = U.Fit(head, 600 - 16 - U.Longest(count))
+        head:SetWidth(600 - 16 - U.Longest(count))
         local line = U.Tex(sc.child, "ARTWORK", U.WINE[1], U.WINE[2], U.WINE[3], 0.6)
-        line:SetPoint("TOPLEFT", 0, -y - 32); line:SetSize(600, 2)
-        y = y + 42
-        local col = 0
+        line:SetPoint("TOPLEFT", 0, -y - hh - 2); line:SetSize(600, 2)
+        y = y + hh + 12
+        -- two a row; a row is as tall as its taller button (a long title wraps)
+        local col, row = 0, {}
+        local function EndRow()
+            local h = 64
+            for _, b in ipairs(row) do h = math.max(h, b.need) end
+            for _, b in ipairs(row) do b:SetHeight(h) end
+            if #row > 0 then y = y + h + 8 end
+            row, col = {}, 0
+        end
         for _, L in ipairs(def.lessons) do
             if L.u == ui then
                 local state = db.done[L.id] and "done" or (L == nextL and "next" or "later")
@@ -103,19 +118,21 @@ local function MapPage(page)
                 b:SetPoint("TOPLEFT", col * 302, -y)
                 U.Target(b.text)
                 b.text:ClearAllPoints()
-                b.text:SetPoint("TOPLEFT", 10, -8); b.text:SetPoint("RIGHT", -10, 0)
-                b.text:SetJustifyH("LEFT")
+                b.text:SetPoint("TOPLEFT", 10, -6); b.text:SetWidth(272)
+                b.text:SetJustifyH("LEFT"); b.text:SetJustifyV("TOP")
                 b.text:SetText(("Contract %d:  %s"):format(L.i, L.t))
                 local s = U.Text(b, 14, state == "done" and U.OK or state == "next" and U.WINE or U.FADED)
-                s:SetPoint("BOTTOMLEFT", 10, 8)
+                s:SetPoint("BOTTOMLEFT", 10, 4)
                 local half = db.resume[L.id] and "Half done  ·  continue"
                 s:SetText(half or state == "done" and "Fulfilled  ·  replay" or state == "next" and "Up next" or "Not started")
+                b.need = math.ceil(6 + U.Fit(b.text, 272) + U.Height(s) + 6)
                 if state == "next" then U.SetBorderColor(b, U.WINE, 1) end
+                row[#row + 1] = b
                 col = col + 1
-                if col == 2 then col = 0; y = y + 72 end
+                if col == 2 then EndRow() end
             end
         end
-        if col == 1 then y = y + 72 end
+        EndRow()
         y = y + 16
     end
     sc:SetContentHeight(y)
@@ -129,51 +146,60 @@ function C.Shadow(it)
     ns.Speech.SayAll({ v, v, v })
 end
 
-local PHRASE_CARD_H = 230
+-- The cards on a lesson page are as tall as their texts (a long phrase or meaning shrinks a little,
+-- then wraps): Stack puts texts top to bottom on a card and says how far down it got.
+local function Stack(card, y, fs, width, gap)
+    fs:ClearAllPoints()
+    fs:SetPoint("TOP", card, "TOP", 0, -y)
+    return y + U.Fit(fs, width) + (gap or 4)
+end
+
+-- A phrase to say: big, how it's read, what it means, and its formal written twin. -> card, height
 local function PhraseCard(parent, it, w)
-    local card = U.Card(parent, w, PHRASE_CARD_H)
-    local ar = U.TText(card, 34, U.INK, "CENTER")
-    ar:SetPoint("TOP", 0, 0); ar:SetWidth(w - 20)
+    local card = U.Card(parent, w, 200)
+    local ar = U.TText(card, 34, U.INK, "CENTER"); ar:SetWidth(w - 20)
     ar:SetText(it.s)
-    local tr = U.Text(card, 18, U.WINE, "CENTER")
-    tr:SetPoint("TOP", 0, -64); tr:SetWidth(w - 20)
+    local tr = U.Text(card, 18, U.WINE, "CENTER"); tr:SetWidth(w - 20)
     tr:SetText(it.t)
-    local m = U.Text(card, 16, U.INK, "CENTER")
-    m:SetPoint("TOP", 0, -92); m:SetWidth(w - 20)
+    local m = U.Text(card, 16, U.INK, "CENTER"); m:SetWidth(w - 20)
     m:SetText(it.m)
+    local y = Stack(card, 6, ar, w - 20, 2)
+    y = Stack(card, y, tr, w - 20)
+    y = Stack(card, y, m, w - 20, 6)
     if it.f then
-        local f = U.TText(card, 24, U.FADED, "CENTER")
-        f:SetPoint("TOP", 0, -118); f:SetWidth(w - 20)
+        local f = U.TText(card, 24, U.FADED, "CENTER"); f:SetWidth(w - 20)
         f:SetText("Written:  " .. it.f)
+        y = Stack(card, y, f, w - 20, 6)
     end
     local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMLEFT", 10, 8)
     local shadow = U.Button(card, "Say it with me (3x)", 170, 26, function() C.Shadow(it) end)
     shadow:SetPoint("LEFT", hear, "RIGHT", 6, 0)
-    return card
+    return card, math.ceil(y + 8 + math.max(hear:GetHeight(), shadow:GetHeight()) + 8)
 end
 
-local WORD_CARD_H = 230
+-- A word to read: big, how it's read, what it means, and (when the language can say) how it's
+-- spelt letter by letter, room kept for it while it's hidden. -> card, height
 local function WordCard(parent, it, w)
-    local card = U.Card(parent, w, WORD_CARD_H)
-    local ar = U.TText(card, 38, U.INK, "CENTER")
-    ar:SetPoint("TOP", 0, 0); ar:SetWidth(w - 20)
+    local card = U.Card(parent, w, 200)
+    local ar = U.TText(card, 38, U.INK, "CENTER"); ar:SetWidth(w - 20)
     ar:SetText(it.s)
-    local tr = U.Text(card, 18, U.WINE, "CENTER")
-    tr:SetPoint("TOP", 0, -70); tr:SetWidth(w - 20)
+    local tr = U.Text(card, 18, U.WINE, "CENTER"); tr:SetWidth(w - 20)
     tr:SetText(it.t)
-    local m = U.Text(card, 16, U.INK, "CENTER")
-    m:SetPoint("TOP", 0, -100); m:SetWidth(w - 20)
+    local m = U.Text(card, 16, U.INK, "CENTER"); m:SetWidth(w - 20)
     m:SetText(it.m)
+    local y = Stack(card, 6, ar, w - 20, 2)
+    y = Stack(card, y, tr, w - 20)
+    y = Stack(card, y, m, w - 20, 6)
     local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMLEFT", 10, 8)
     -- how it's spelt, letter by letter, when the language can say (Arabic: "خ kh · ن n · ج j · ر r")
     local def = ns.Lang()
     local spelt = def.spell and def.spell(it)
     if type(spelt) == "string" and spelt ~= "" then
-        local sounds = U.TText(card, 17, U.FADED, "CENTER")
-        sounds:SetPoint("TOP", 0, -130); sounds:SetWidth(w - 20)
+        local sounds = U.TText(card, 17, U.FADED, "CENTER"); sounds:SetWidth(w - 20)
         sounds:SetText(spelt)
+        y = Stack(card, y, sounds, w - 20, 6)
         sounds:Hide()
         local how = U.Button(card, "Letter by letter", 150, 26, function(self)
             sounds:SetShown(not sounds:IsShown())
@@ -181,23 +207,49 @@ local function WordCard(parent, it, w)
         end)
         how:SetPoint("LEFT", hear, "RIGHT", 6, 0)
     end
-    return card
+    return card, math.ceil(y + 8 + hear:GetHeight() + 8)
 end
 
+-- A line of the conversation: yours on the right. -> card, height
 local function DialogueLine(parent, it, w, who)
     local card = U.Card(parent, w, 140)
     local ar = U.TText(card, 30, U.INK, "RIGHT")
-    ar:SetPoint("TOPLEFT", 12, 0); ar:SetWidth(w - 24)
+    ar:SetPoint("TOPLEFT", 12, -4); ar:SetWidth(w - 24)
     ar:SetText(it.s)
     local tr = U.Text(card, 16, U.WINE)
-    tr:SetPoint("TOPLEFT", 12, -62); tr:SetWidth(w - 120)
+    tr:SetWidth(w - 120)
     tr:SetText(it.t)
     local m = U.Text(card, 15, U.INK)
-    m:SetPoint("TOPLEFT", 12, -92); m:SetWidth(w - 120)
+    m:SetWidth(w - 120)
     m:SetText((it.sp == "a" and "You: " or (who or "They") .. ": ") .. it.m)
+    local y = 4 + U.Fit(ar, w - 24) + 2
+    tr:SetPoint("TOPLEFT", 12, -y)
+    y = y + U.Fit(tr, w - 120) + 2
+    m:SetPoint("TOPLEFT", 12, -y)
+    y = y + U.Fit(m, w - 120)
     local hear = U.Button(card, "Hear", 80, 26, function() ns.Speech.Say(ns.Voice(it)) end)
     hear:SetPoint("BOTTOMRIGHT", -10, 10)
-    return card
+    return card, math.ceil(math.max(y + 10, 4 + U.Height(ar, w - 24) + 6 + hear:GetHeight() + 10))
+end
+
+-- Cards in a grid of n a row, from y; each row as tall as its tallest card. -> y under them
+local function Grid(list, make, parent, w, per, y)
+    local row = {}
+    local function EndRow()
+        local h = 0
+        for _, c in ipairs(row) do h = math.max(h, c[2]) end
+        for _, c in ipairs(row) do c[1]:SetHeight(h) end
+        if #row > 0 then y = y + h + 12 end
+        row = {}
+    end
+    for i, it in ipairs(list) do
+        local card, h = make(parent, it, w)
+        card:SetPoint("TOPLEFT", ((i - 1) % per) * (w + 12), -y)
+        row[#row + 1] = { card, h }
+        if #row == per then EndRow() end
+    end
+    EndRow()
+    return y
 end
 
 -- Earlier speaking phrases mixed into a new test, so old ones keep coming back (interleaving).
@@ -268,21 +320,21 @@ local function LessonPage(page, id)
 
     local sc = U.Scroll(h)
     sc:SetPoint("TOPLEFT", 18, -54)
-    sc:SetPoint("BOTTOMRIGHT", -18, 70)
     local c = sc.child
     c:SetWidth(970)
     local title = U.TText(c, 30, U.INK)
     title:SetPoint("TOPLEFT", 0, 0); title:SetWidth(960)
     title:SetText(lesson.t)
+    local y = U.Fit(title, 960) + 2
     local note = U.Text(c, 15, U.FADED)
-    note:SetPoint("TOPLEFT", 0, -56)
+    note:SetPoint("TOPLEFT", 0, -y)
     note:SetText(FENCE .. " slides a note across the table:")
-    local y = 88
+    y = y + U.Height(note) + 6
     for _, para in ipairs(lesson.intro) do
         local p = U.TText(c, 19, U.INK)
         p:SetPoint("TOPLEFT", 10, -y); p:SetWidth(940)
         p:SetText(para)
-        y = y + (p:GetStringHeight() or 40) + 14
+        y = y + U.Height(p, 940) + 8
     end
     y = y + 10
     local words, lines = {}, {}
@@ -294,7 +346,7 @@ local function LessonPage(page, id)
         local t = U.Text(c, 22, U.WINE)
         t:SetPoint("TOPLEFT", 0, -y)
         t:SetText(text)
-        y = y + 36
+        y = y + U.Fit(t, 960) + 6
     end
     -- the language's own sections first (Arabic: the letters)
     local before = y
@@ -306,18 +358,10 @@ local function LessonPage(page, id)
     if #words > 0 then
         if lesson.speak then
             Heading("The phrases: hear each one, then say it with the voice")
-            for i, it in ipairs(words) do
-                local card = PhraseCard(c, it, 470)
-                card:SetPoint("TOPLEFT", ((i - 1) % 2) * 482, -y - math.floor((i - 1) / 2) * (PHRASE_CARD_H + 12))
-            end
-            y = y + math.ceil(#words / 2) * (PHRASE_CARD_H + 12) + 10
+            y = Grid(words, PhraseCard, c, 470, 2, y) + 10
         else
             Heading(hadOwn and "Words you can read now" or "Words and phrases")
-            for i, it in ipairs(words) do
-                local card = WordCard(c, it, 310)
-                card:SetPoint("TOPLEFT", ((i - 1) % 3) * 322, -y - math.floor((i - 1) / 3) * (WORD_CARD_H + 12))
-            end
-            y = y + math.ceil(#words / 3) * (WORD_CARD_H + 12) + 10
+            y = Grid(words, WordCard, c, 310, 3, y) + 10
         end
     end
     if #lines > 0 then
@@ -329,12 +373,13 @@ local function LessonPage(page, id)
         end)
         all:SetPoint("TOPLEFT", 0, -y)
         local role = U.Button(c, "Role-play: you answer " .. (lesson.who or "them"), 300, 30, function() C.RolePlay(page, lesson) end)
-        role:SetPoint("LEFT", all, "RIGHT", 10, 0)
-        y = y + 40
+        role:SetPoint("TOPLEFT", all, "TOPRIGHT", 10, 0)
+        y = y + math.max(all:GetHeight(), role:GetHeight()) + 10
         for _, it in ipairs(lines) do
-            local card = DialogueLine(c, it, 780, lesson.who)
+            local card, ch = DialogueLine(c, it, 780, lesson.who)
+            card:SetHeight(ch)
             card:SetPoint("TOPLEFT", it.sp == "a" and 180 or 0, -y)
-            y = y + 150
+            y = y + ch + 10
         end
     end
     sc:SetContentHeight(y + 10)
@@ -345,28 +390,37 @@ local function LessonPage(page, id)
         C.Test(page, lesson)
     end, saved and "plain" or "main", 18)
     start:SetPoint("BOTTOMRIGHT", -24, 16)
-    local about = U.Text(h, 15, U.FADED, "RIGHT")
+    -- the footer: the test's buttons on the right; on the left, a note about the voice in the room
+    -- that's left (it wraps), and the list above stops short of whichever is taller
+    local W = 1012                                  -- the page's width
+    local left = W - 24 - start:GetWidth()          -- where the right-hand part starts
     if saved then
-        -- (the place in the label, so nothing reaches the voice note on the left)
         local cont = U.Button(h, ("Continue the test: %d of %d"):format(math.min(saved.at, #saved.ids), #saved.ids), 270, 40,
             function() C.Test(page, lesson, saved) end, "main", 18)
         cont:SetPoint("RIGHT", start, "LEFT", -10, 0)
-        about:Hide()
+        left = left - 10 - cont:GetWidth()
     else
+        local about = U.Text(h, 15, U.FADED, "RIGHT")
         about:SetPoint("RIGHT", start, "LEFT", -14, 0)
         about:SetText(("About %d questions  ·  fulfil it for %s XP"):format(
             math.min(lesson.speak and C.MAX_SPEAK or C.MAX_READ, #lesson.items * 2), ns.P().done[lesson.id] and "8" or "25"))
+        left = left - 14 - U.Longest(about)
     end
+    local voice
     if lesson.speak and ns.Speech.CanSpeak() and def.text.speakNote then
-        local v = U.Text(h, 14, U.FADED)
-        v:SetPoint("BOTTOMLEFT", 24, 14); v:SetWidth(460)
-        v:SetText(def.text.speakNote)
+        voice = def.text.speakNote
+    elseif not ns.Speech.CanSpeak() then
+        voice = ("No %s voice yet, so the Hear buttons stay quiet. Settings shows how to add one."):format(def.name)
     end
-    if not ns.Speech.CanSpeak() then
+    local foot = 16 + start:GetHeight() + 14
+    if voice then
         local v = U.Text(h, 14, U.FADED)
-        v:SetPoint("BOTTOMLEFT", 24, 22); v:SetWidth(520)
-        v:SetText(("No %s voice yet, so the Hear buttons stay quiet. Settings shows how to add one."):format(def.name))
+        v:SetJustifyV("BOTTOM")
+        v:SetPoint("BOTTOMLEFT", 24, 14); v:SetWidth(left - 24 - 20)
+        v:SetText(voice)
+        foot = math.max(foot, 14 + U.Height(v, left - 44) + 10)
     end
+    sc:SetPoint("BOTTOMRIGHT", -18, foot)
 end
 
 -- A contract test left half done (ns.P().resume[id] = { ids, kinds, at, right, extra }), if its
