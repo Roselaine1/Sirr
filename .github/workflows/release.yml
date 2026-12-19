@@ -56,6 +56,8 @@ jobs:
             for t in "$SOURCE"/*.toc; do
               sed -i -E "s/^(## [Vv]ersion:[[:space:]]*)[^\r]*/\1$new/" "$t"
             done
+            # Sirr.version (Registry.lua) says the same, or the tests fail on the next push
+            sed -i -E "s/^(    version = \")[^\"]*(\",)/\1$new\2/" "$SOURCE/Registry.lua"
             git config user.name "github-actions[bot]"
             git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
             git commit -qam "Version $new [skip ci]"

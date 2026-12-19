@@ -265,7 +265,7 @@ local function Register(def)
 end
 
 Sirr = {
-    version = "2.0.0",
+    version = "2.0.1",
     -- -> true, or false and the reason (a sentence naming the lesson and item)
     RegisterLanguage = function(def)
         local ok, done, why = pcall(Register, def)
