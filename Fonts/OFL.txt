@@ -1,6 +1,5 @@
-Sirr's fonts are made from Amiri: Copyright 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri).
-Modified for Sirr and renamed: "Sirr Naskh" (words pre-typeset into the font) and "Sirr Text" (cut down to Latin
-and transliteration letters).
+Sirr's text font is made from Amiri: Copyright 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri).
+Modified for Sirr and renamed "Sirr Text" (cut down to Latin and transliteration letters).
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 -----------------------------------------------------------

@@ -7,7 +7,9 @@
 --   voice = { "hint", ... }   parts of Windows voice names that speak it ("Arabic", "Hoda")
 --   kinds[name] = { applies = function(it) -> bool, weight = n, make = function(it, ex) end }
 --                             extra exercise kinds; make fills ex like the core's kinds do
---                             (ask, big, size, sub, english, hear, say, opts, build, self, reveal)
+--                             (ask, big, size, sub, english, hear, say, opts, build, self, reveal);
+--                             a name can't be one of the core's (ns.CORE_KINDS: mean, rev, listen,
+--                             say, shadow, reply, twin, buildW)
 --   feedback(it, right) -> text or nil     the line after a wrong answer (core: "Answer: s · t · m")
 --   onAnswer(it, right)                    after every answer (Arabic: scores letters)
 --   sections(lesson, parent, y, width) -> y   drawn on a lesson page before the core's sections
@@ -16,7 +18,18 @@
 --   spell(it) -> text                      "Letter by letter" on a word card
 --   tabs = { { key, label, fill(page, ...), order } }   book pages shown while it's current
 --   text = { mark, tagline, spoken, done, speakNote, voiceHelp, sample }   lines for the book
--- Modules reach the core through the global Sirr (Sirr.UI, Sirr.Book, Sirr.P, Sirr.Speech, ...).
+-- A font that won't load (a missing file) falls back to Sirr's own text font (UI.lua, U.Target).
+--
+-- Modules are their own addons (Sirr_Arabic, ...) with their own ns, and reach the core only
+-- through the global Sirr:
+--   Sirr.RegisterLanguage(def) -> true, or false and the reason      Sirr.version
+--   Sirr.UI        the book's building blocks (Text, TText, Target, Card, Button, Tex, colours ...)
+--   Sirr.Book      Show(key, ...), Frame(), Current(), HasPage(key)
+--   Sirr.Speech    Say(text), CanSpeak(), Voice()
+--   Sirr.Practice  Others(it, key), Make(it, kind), Start, Hide (exercises)
+--   Sirr.P()       the current language's progress (xp, done, srs, known, streak, traced ...)
+--   Sirr.S()       the settings          Sirr.AddXP(n)          Sirr.Lang()   the current language
+--   Sirr.Shuffle(list), Sirr.Pick(list), Sirr.Voice(it)  (the text the voice reads for an item)
 
 local _, ns = ...
 
@@ -71,6 +84,10 @@ local function Check(def)
     end
 end
 
+-- The core's own exercise kinds: a module kind can't take one of these names (a module kind that
+-- fails falls back to "mean", so a module "mean" would fall back to itself for ever).
+ns.CORE_KINDS = { mean = true, rev = true, listen = true, say = true, shadow = true, reply = true, twin = true, buildW = true }
+
 local HOOKS = { "feedback", "onAnswer", "sections", "key", "glyph", "spell" }
 local TEXTS = { "mark", "tagline", "spoken", "done", "speakNote", "voiceHelp", "sample" }
 
@@ -95,6 +112,7 @@ local function CheckExtras(def)
         for name, k in pairs(def.kinds) do
             local at = "kind " .. tostring(name)
             if type(name) ~= "string" or type(k) ~= "table" then return at .. ": not a kind" end
+            if ns.CORE_KINDS[name] then return at .. ": the core already has a kind called " .. name end
             if type(k.applies) ~= "function" then return at .. ": no applies function" end
             if type(k.make) ~= "function" then return at .. ": no make function" end
             if k.weight ~= nil and (type(k.weight) ~= "number" or k.weight < 0) then return at .. ": weight must be a number" end

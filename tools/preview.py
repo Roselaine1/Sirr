@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Draws Sirr's book pages as pictures, without the game: runs the addon against the fake game in
-tests/mocks.lua, works out where every frame, texture and text sits from their anchors, and draws
-them with the real font (Pillow, no Arabic shaping, like WoW). For checking layouts.
+"""Draws Sirr's book pages as pictures, without the game: runs the core with its made-up test
+language (tests/fake_lang.lua) against the fake game in tests/mocks.lua, works out where every
+frame, texture and text sits from their anchors, and draws them with Sirr's text font (Pillow).
+For checking the core's layouts. Language modules have their own preview (Sirr: Arabic's
+tools/preview.py draws the pages with Arabic).
 
-    python3 tools/preview.py [out folder]      (writes contracts.png, lesson.png, practice.png, ...)
+    python3 tools/preview.py [out folder]      (writes contracts.png, lesson.png, practice_*.png, ...)
 """
 import os, sys
 from lupa.lua51 import LuaRuntime
@@ -12,27 +14,28 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.dirname(HERE)
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/sirr_preview"
-FONT = os.path.join(ADDON, "Fonts", "SirrNaskh.ttf")        # Arabic's (baked words)
-TEXT_FONT = os.path.join(ADDON, "Fonts", "SirrText.ttf")    # Sirr's own text
+TEXT_FONT = os.path.join(ADDON, "Fonts", "SirrText.ttf")    # Sirr's own text (the fake language's too)
 SCALE = 1.0
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 load = lua.eval("function(src, name) local f, e = loadstring(src, '@' .. name); if not f then error(e) end; return f end")
 load(open(os.path.join(ADDON, "tests", "mocks.lua"), encoding="utf-8").read(), "mocks.lua")()
+G = lua.globals()
+G.MOCK.addonDirs.Sirr = ADDON
 ns = lua.table()
 toc = open(os.path.join(ADDON, "Sirr_Forever.toc"), encoding="utf-8").read()
-for f in [l.strip() for l in toc.splitlines() if l.strip().endswith(".lua")]:
+for f in [l.strip() for l in toc.splitlines() if l.strip().endswith(".lua") and not l.startswith("#")]:
     load(open(os.path.join(ADDON, f), encoding="utf-8").read(), f)("Sirr", ns)
-G = lua.globals()
+load(open(os.path.join(ADDON, "tests", "fake_lang.lua"), encoding="utf-8").read(), "fake_lang.lua")()
+G.Sirr.RegisterLanguage(G.FAKE)
 G.MOCK.Fire("ADDON_LOADED", "Sirr")
-G.MOCK.voices = lua.table_from([lua.table_from({"voiceID": 7, "name": "Microsoft Naayf - Arabic (Saudi)"})])
+G.MOCK.voices = lua.table_from([lua.table_from({"voiceID": 7, "name": "Microsoft Zira - English (United States)"})])
 
 fonts = {}
 def font(size, path=None):
     """The font a text was set in (the game's path names the file), at a size."""
     size = max(6, int(round(size)))
-    name = s(path)
-    f = TEXT_FONT if name.endswith("SirrText.ttf") else FONT
+    f = TEXT_FONT
     if (size, f) not in fonts:
         fonts[(size, f)] = ImageFont.truetype(f, size, layout_engine=ImageFont.Layout.BASIC)
     return fonts[(size, f)]
@@ -186,41 +189,28 @@ def shot(name):
     os.makedirs(OUT, exist_ok=True)
     img.convert("RGB").save(os.path.join(OUT, name + ".png"))
 
-# FontStrings: remember layers and whether a width was set
-lua.execute("""
-local M = MOCK
-local New = M.New
-local oldCreate = {}
-for _, k in ipairs({ "CreateTexture", "CreateFontString", "CreateLine" }) do end
-""")
-lua.execute("""
-for _, f in ipairs(MOCK.frames) do end
-""")
 B = ns.Book
 B.Show("contracts"); shot("contracts")
-B.Show("lesson", "s3"); shot("lesson_letters")
-B.Show("lesson", "v9"); shot("lesson_words")
-B.Show("lesson", "e6"); shot("lesson_talk")
-G.MOCK.voices = lua.eval('{ { voiceID = 7, name = "Microsoft Hoda - Arabic (Egypt)" } }')
+B.Show("lesson", "x1"); shot("lesson_words")
+B.Show("lesson", "x2"); shot("lesson_talk")
 P = ns.Practice
-for kind, iid in [("say", "W:إِزَّيِّك؟"), ("shadow", "W:مِش فَاهْمَة"), ("twin", "W:عَايْزَة قَهْوَة، لَوْ سَمَحْت"), ("reply", "W:لَأ، مِنْ غِير سُكَّر.")]:
-    AR = ns.LANG["ar"]
-    item = AR["items"][iid]
-    if kind == "reply":
-        for it in AR.lesson["e6"]["items"].values():
-            if it.ps and it.a == "لَأ، مِنْ غِير سُكَّر.": item = it
-    P.Start(G.SirrBook, lua.table_from([P.Make(item, kind)]), lua.eval("{ onDone = function() end }"))
+XX = ns.LANG["xx"]
+for kind, iid in [("say", "W:hola"), ("shadow", "W:adios"), ("reply", "W:Si, gracias.")]:
+    P.Start(G.SirrBook, lua.table_from([P.Make(XX["items"][iid], kind)]), lua.eval("{ onDone = function() end }"))
     shot("speak_" + kind)
     if kind == "say":
         P.Reveal(); shot("speak_say_checked")
     P.Hide()
-B.Show("lesson", "s1")
+B.Show("lesson", "x1")
 G.MOCK.Button(G.SirrBook, "Start the test").Click(G.MOCK.Button(G.SirrBook, "Start the test"))
 for i in range(12):
     ex = ns.Practice.Current()
     if ex is None: break
     shot("practice_%02d_%s" % (i, s(ex.kind)))
-    if ex.build:
+    if ex.self:
+        if ex.reveal: ns.Practice.Reveal()
+        ns.Practice.Grade(True)
+    elif ex.build:
         for want in range(1, len(list(ex.build.answer.values())) + 1):
             for idx, slot in ex.build.tiles.items():
                 if slot == want: ns.Practice.Tile(idx)
@@ -232,14 +222,6 @@ for i in range(12):
     ns.Practice.Next()
 shot("practice_end")
 B.Show("review"); shot("review")
-B.Show("letters"); shot("letters")
-B.Show("trace", "خ", 2)
-T = ns.Arabic.Trace
-G.MOCK.cursor = lua.table_from([300, 300]); T.Begin()
-for i in range(12):
-    G.MOCK.cursor = lua.table_from([300 + i * 15, 300 + (i % 4) * 8]); T.Move()
-T.End()
-shot("trace")
 B.Show("dictionary"); shot("dictionary")
 B.Show("settings"); shot("settings")
 print("pictures in", OUT)

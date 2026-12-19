@@ -37,9 +37,13 @@ function U.Text(parent, size, color, justify)
 end
 
 -- Puts a text in the font of the language being learnt (or back in Sirr's own), at its size or a new one.
+-- If the language's font file won't load (a module moved or half installed), Sirr's own font is used,
+-- so the text never ends up with no font at all.
 function U.Target(fs, size, own)
     fs.size = size or fs.size or 16
-    fs:SetFont(own and ns.TextFont() or ns.TargetFont(), fs.size, "")
+    if own or not fs:SetFont(ns.TargetFont(), fs.size, "") then
+        if not fs:SetFont(ns.TextFont(), fs.size, "") then fs:SetFontObject(GameFontHighlight) end
+    end
     return fs
 end
 

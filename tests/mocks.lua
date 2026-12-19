@@ -2,7 +2,7 @@
 -- the clock and the cursor. Just enough to load the addon, open every page and click through.
 
 MOCK = { frames = {}, events = {}, errors = {}, spoken = {}, voices = {}, now = 1765000000, cursor = { 0, 0 },
-         mouseDown = false, fontsSet = {} }
+         mouseDown = false, fontsSet = {}, addonDirs = {} }
 local M = MOCK
 
 local Obj = {}
@@ -76,11 +76,24 @@ function METHODS:SetAlpha(a) self.__alpha = a end
 function METHODS:GetAlpha() return self.__alpha end
 function METHODS:SetText(t) self.__text = t == nil and "" or tostring(t) end
 function METHODS:GetText() return self.__text end
+-- Like the game: a font file that isn't there is refused (false) and the old font stays.
+-- MOCK.addonDirs maps an addon's name to its folder on disk (tests/run.py fills it in).
+function M.FontExists(path)
+    local name, rest = tostring(path):match("^Interface\\AddOns\\([^\\]+)\\(.+)$")
+    local dir = name and M.addonDirs[name]
+    if not dir then return false end
+    local f = io.open(dir .. "/" .. (rest:gsub("\\", "/")), "rb")
+    if not f then return false end
+    f:close()
+    return true
+end
 function METHODS:SetFont(path, size)
+    if not M.FontExists(path) then return false end
     self.__font, self.__fontSize = path, size
     M.fontsSet[path] = true
     return true
 end
+function METHODS:SetFontObject(obj) self.__font = "GameFontObject"; self.__fontObject = obj end
 function METHODS:GetStringHeight() return (self.__fontSize or 14) * 1.4 end
 function METHODS:GetStringWidth() return #(self.__text or "") * 7 end
 function METHODS:SetTextColor(r, g, b) self.__color = { r, g, b } end
