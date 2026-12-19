@@ -312,7 +312,7 @@ local function Build()
     local paper = U.Tex(content, "BACKGROUND", U.PAPER[1], U.PAPER[2], U.PAPER[3], 1)
     paper:SetAllPoints()
 
-    book:SetScript("OnShow", function() Fit(); B.UpdateHeader() end)
+    book:SetScript("OnShow", function() Fit(); B.UpdateHeader(); ns.Fire("BOOK") end)
     book:SetScript("OnHide", function() ns.Speech.Stop() end)
     if UISpecialFrames then table.insert(UISpecialFrames, "SirrBook") end
     ns.On("DISPLAY_SIZE_CHANGED", Fit)

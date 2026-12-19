@@ -173,6 +173,20 @@ function ns.Lang()
     return (set and ns.LANG[set.lang]) or ns.Langs[1]
 end
 
+-- Runs fn(...) as if the language id were current (its progress, font, voice and kinds), without
+-- switching the book: the pop quiz asks in its own language. The current one is back after, even
+-- when fn fails (its error goes on).
+function ns.WithLang(id, fn, ...)
+    local set = type(SirrDB) == "table" and type(SirrDB.set) == "table" and SirrDB.set
+    if not (set and ns.LANG[id]) then return fn(...) end
+    local old = set.lang
+    set.lang = id
+    local res = { pcall(fn, ...) }
+    set.lang = old
+    if not res[1] then error(res[2], 0) end
+    return unpack(res, 2, table.maxn(res))
+end
+
 function ns.SetLang(id)
     if not ns.LANG[id] then return end
     if type(SirrDB) == "table" and type(SirrDB.set) == "table" then SirrDB.set.lang = id end

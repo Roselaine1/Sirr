@@ -51,9 +51,21 @@ def kids(o):
 def regions(o):
     return list(o["__regions"].values()) if o["__regions"] else []
 
-def wrap(text, f, width):
+def cut(line, f, width):
+    """One line cut to the width with "...", as the game does."""
+    if not width or f.getlength(line) <= width: return line
+    while line and f.getlength(line + "...") > width: line = line[:-1]
+    return line + "..."
+
+def wrap(text, f, width, o=None):
+    """The lines a text takes: wrapped at the width, or (SetWordWrap(false)) one line cut with
+    "...", and at most SetMaxLines lines (the last one cut)."""
+    nowrap = bool(o is not None and o["__nowrap"])
+    most = o["__maxLines"] if o is not None else None
     lines = []
     for para in text.split("\n"):
+        if nowrap:
+            lines.append(cut(para, f, width)); continue
         words, cur = para.split(" "), ""
         for w in words:
             t = (cur + " " + w) if cur else w
@@ -62,13 +74,19 @@ def wrap(text, f, width):
             else:
                 cur = t
         lines.append(cur)
+    if nowrap: lines = lines[:1]
+    if most and most > 0 and len(lines) > most:
+        lines = lines[:most]
+        last = lines[-1]
+        while last and width and f.getlength(last + "...") > width: last = last[:-1]
+        lines[-1] = last + "..."
     return lines
 
 rects = {}
 def text_size(o):
     f = font((o["__fontSize"] or 14), o["__font"])
     width = o["__w"] if o["__w"] != 100 or o["__wset"] else None
-    lines = wrap(s(o["__text"]), f, width if o["__wsetreal"] else None)
+    lines = wrap(s(o["__text"]), f, width if o["__wsetreal"] else None, o)
     w = max([f.getlength(l) for l in lines] + [1])
     h = len(lines) * (o["__fontSize"] or 14) * 1.76
     return w, h
@@ -167,7 +185,7 @@ def draw(o, img, d, clip=None):
             col = tuple(int(255 * (c[i] or 0)) for i in (1, 2, 3)) if c else (40, 20, 10)
             size = (reg["__fontSize"] or 14) * rr[4]
             f = font(size, reg["__font"])
-            lines = wrap(text, f, rr[2] if reg["__wsetreal"] else None)
+            lines = wrap(text, f, rr[2] if reg["__wsetreal"] else None, reg)
             just = s(reg["__justify"]) or "LEFT"
             for i, line in enumerate(lines):
                 ly = y0 + i * size * 1.76
@@ -178,9 +196,9 @@ def draw(o, img, d, clip=None):
     for k in sorted(kids(o), key=lambda k: k["__level"] or 1):
         draw(k, img, d, clip)
 
-def shot(name):
+def shot(name, frame=None):
     rects.clear()
-    book = G.SirrBook
+    book = frame or G.SirrBook
     book.__scale = 1
     book.__points = lua.table()
     book.__parent = None
@@ -261,4 +279,58 @@ lua.execute("""
   for i = 1, 3 do p.done["x" .. i] = true end
 """)
 B.Show("home"); shot("home_ready")
+# pop quizzes (the small card): say it aloud, checked, a choice, answered, the end, and long texts
+B.Show("settings"); shot("settings_fake_b")
+G.SirrBook.Hide(G.SirrBook)
+lua.execute("""
+  local p = Sirr.P("xx")
+  for _, id in ipairs({ "W:hola", "W:adios", "W:gracias" }) do p.srs[id] = p.srs[id] or { b = 1, d = 1 } end
+""")
+def quiz_shot(name):
+    shot(name, G.SirrPopQuiz)
+def quiz_answer(right=True):
+    ex = Q.Current()
+    if ex.self:
+        if ex.reveal and not Q.Frame().yes.IsShown(Q.Frame().yes):
+            G.MOCK.Button(G.SirrPopQuiz, "Check").Click(G.MOCK.Button(G.SirrPopQuiz, "Check"))
+        b = Q.Frame().yes if right else Q.Frame()["no"]
+        b.Click(b)
+    else:
+        for idx, o in ex.opts.items():
+            if bool(o.right) == right:
+                b = Q.Frame().opts[idx]; b.Click(b); break
+Q = ns.Quiz
+seen = set()
+for i in range(40):
+    Q.Show("xx")
+    ex = Q.Current()
+    kind = s(ex.kind)
+    if kind in seen: continue
+    seen.add(kind)
+    quiz_shot("quiz_%s" % kind)
+    if ex.reveal:
+        G.MOCK.Button(G.SirrPopQuiz, "Check").Click(G.MOCK.Button(G.SirrPopQuiz, "Check"))
+        quiz_shot("quiz_%s_checked" % kind)
+    quiz_answer(False)
+    quiz_shot("quiz_%s_answered_wrong" % kind)
+    if len(seen) >= 3: break
+for i in range(3):
+    if Q.Current() is None: break
+    if not Q.Current().answered: quiz_answer(True)
+    Q.Frame().next.Click(Q.Frame().next)
+quiz_shot("quiz_end")
+# long texts: a long meaning and a long phrase
+for it in ns.LANG["xx"]["words"].values():
+    it.m = "Hello there, and good morning to you and to everyone in the whole guild hall tonight"
+    it.s = it.t = "hola hola buenos dias a todos y a todas en la sala del gremio esta noche"
+for kind in ["say", "mean", "rev"]:
+    for i in range(80):
+        Q.Show("xx")
+        ex = Q.Current()
+        if s(ex.kind) == kind: break
+    quiz_shot("quiz_long_%s" % kind)
+    if ex.reveal:
+        G.MOCK.Button(G.SirrPopQuiz, "Check").Click(G.MOCK.Button(G.SirrPopQuiz, "Check"))
+        quiz_shot("quiz_long_%s_checked" % kind)
+    quiz_answer(False); quiz_shot("quiz_long_%s_wrong" % kind)
 print("pictures in", OUT)

@@ -38,16 +38,8 @@ local function SpeakKinds(it)
     return { "say" }
 end
 
--- The deck's spoken phrases (for the speaking drill).
-local function Spoken()
-    local items, out = ns.Lang().items, {}
-    for id in pairs(ns.P().srs) do
-        local it = items[id]
-        if it and it.speak and it.m then out[#out + 1] = id end
-    end
-    table.sort(out)
-    return out
-end
+-- The deck's spoken phrases (for the speaking drill): ns.Spoken, the rule Home's button uses too.
+local Spoken = ns.Spoken
 
 local function Drill(page)
     local spoken = Spoken()

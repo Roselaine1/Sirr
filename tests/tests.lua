@@ -74,6 +74,9 @@ srs["W:si"] = "junk"; srs["W:adios"].b = "x"
 ns.AddToDeck(XX.lesson.x2)
 ns.Reviewed("W:adios", true)
 ok(type(srs["W:si"]) == "table" and srs["W:si"].b == 0 and srs["W:adios"].b == 1, "adding to the deck and reviewing mend broken cards")
+SirrDB = { v = 2, lang = { xx = { resume = { x2 = { ids = { "W:si" }, kinds = { "mean" }, at = 0 }, x3 = { ids = { "W:agua" }, kinds = { "mean" }, at = -4.5 } } } } }
+M.Fire("ADDON_LOADED", "Sirr")
+ok(SirrDB.lang.xx.resume.x2.at == 1 and SirrDB.lang.xx.resume.x3.at == 1, "a saved bookmark before the first question is clamped to question 1")
 local p = ns.P()
 p.streak = nil
 ok(ns.P() == p and ns.P().streak == nil, "defaults are filled once per language, not on every call")
@@ -269,11 +272,27 @@ AnswerRight(10)
 ok(not ns.Practice.Current() and ns.DeckSize() == 8 and #ns.Due() == 0 and ns.P().xp == xp + 32, "the round ends: 8 in the deck, nothing due, +4 XP a right answer")
 ok(Texts():find("Quick round done", 1, true) and M.Button(SirrBook, "Another round"), "an end card, with another round")
 ns.Book.Show("home")
-ok(not M.Button(SirrBook, "Go"):IsEnabled() and Texts():find("Nothing to do", 1, true), "with nothing due and nothing new, Go waits")
+q = ns.QuickRound()
+ok(M.Button(SirrBook, "Go"):IsEnabled() and #q == 8 and Texts():find("8 cards you know least", 1, true),
+    "with nothing due and nothing new, Go practises the cards you know least")
+ok(ns.P().srs[q[1]].b == 0 and ns.P().srs[q[8]].b == 2, "the least known come first (lowest box)")
 M.Button(SirrBook, "Speaking drill"):Click()
 local drill = ns.Practice.Current()
 ok(drill and (drill.kind == "say" or drill.kind == "shadow") and ns.Book.Current() == "review", "Speaking drill opens the drill")
 ns.Practice.Hide()
+-- one rule for "spoken" (Home's button and the Review drill): a deck of reading words only has none
+local kept = ns.P().srs
+ns.P().srs = { ["B:9"] = { b = 0, d = ns.Today() + 1 }, ["B:10"] = { b = 0, d = ns.Today() + 1 } }
+ns.Book.Show("home")
+local homeDrill = M.Button(SirrBook, "Speaking drill"):IsEnabled()
+ns.Book.Show("review")
+ok(#ns.Spoken() == 0 and not homeDrill and not M.Button(SirrBook, "Speaking drill (10)"):IsEnabled(), "no spoken phrases: both drill buttons wait")
+ns.P().srs["B:1"] = { b = 0, d = ns.Today() + 1 }
+ns.Book.Show("home")
+homeDrill = M.Button(SirrBook, "Speaking drill"):IsEnabled()
+ns.Book.Show("review")
+ok(#ns.Spoken() == 1 and ns.Spoken()[1] == "B:1" and homeDrill and M.Button(SirrBook, "Speaking drill (10)"):IsEnabled(), "one spoken phrase: both are ready")
+ns.P().srs = kept
 -- readiness
 SeedDeck({ known = 30, unsure = 10 }); MarkDone({ all_but = 3 })
 local r = ns.Ready()
@@ -284,6 +303,9 @@ MarkDone({ all_but = 4 })
 ok(not ns.Ready().ready, "not ready with 4 contracts left")
 ns.Book.Show("home")
 ok(Texts():find("Not yet: 75% of your deck is well known (goal 75%), 4 contracts left.", 1, true), "Home says why not yet")
+SeedDeck({ known = 29, unsure = 11 }); MarkDone({ all_but = 3 })
+ns.Book.Show("home")
+ok(not ns.Ready().ready and Texts():find("Not yet: 72% of your deck", 1, true), "the percentage is rounded down (72.5% shows 72%), so it never says 75% when not ready")
 local rx = ns.Ready("xx")
 ok(rx.left == 2 and rx.deck == 3 and not rx.ready, "readiness by language id (Fake A: " .. rx.left .. " left, " .. rx.deck .. " cards)")
 SeedDeck({}); ResetCore()
@@ -325,6 +347,261 @@ ok(SirrDB.set.voices.ar == "Kept" and SirrDB.set.voice == nil, "an Arabic pick a
 SirrBook:Hide()
 table.remove(ns.Langs); ns.LANG.yy = nil
 ok(#M.errors == 0, "Home, quick rounds and the switch: no errors " .. table.concat(M.errors, " | "))
+
+-- === pop quizzes ===============================================================================
+ok(Sirr.RegisterLanguage(FAKE_B), "Fake B registers again, for quizzes in two languages")
+SirrDB = nil
+M.Fire("ADDON_LOADED", "Sirr")
+M.Fire("ADDON_LOADED", "Sirr")
+local Q = ns.Quiz
+local qs = SirrDB.set.quiz
+ok(Q and qs.mode == "sometimes" and qs.lang == "both" and qs.volume == 0 and qs.pausedUntil == 0 and qs.point == nil,
+    "pop-quiz settings: sometimes, both languages, silent, not paused")
+ok(#M.tickers == 1 and M.tickers[1].secs == 5, "one ticker, every 5 seconds, however often the addon loads")
+SirrDB = { v = 2, set = { quiz = { mode = "loud", lang = 3, volume = 9, pausedUntil = "x", point = { "a" } } } }
+M.Fire("ADDON_LOADED", "Sirr")
+qs = SirrDB.set.quiz
+ok(qs.mode == "sometimes" and qs.lang == "both" and qs.volume == 3 and qs.pausedUntil == 0 and qs.point == nil, "broken quiz settings are mended")
+qs.volume = 0
+-- the shared card picker: due first, then the least known (lowest box, oldest answered first)
+local T = ns.Today()
+ns.P("yy").srs = { ["B:1"] = { b = 2, d = T + 5 }, ["B:2"] = { b = 0, d = T + 1 }, ["B:3"] = { b = 1, d = T + 3 },
+    ["B:4"] = { b = 1, d = T + 1 }, ["B:5"] = { b = 1, d = T - 2 } }
+local picked, how = ns.PickCards(3, false, "yy")
+ok(picked[1] == "B:5" and picked[2] == "B:2" and picked[3] == "B:4" and how["B:5"] == "due" and how["B:2"] == "weak",
+    "cards: due first, then the lowest box, then the one answered longest ago (" .. table.concat(picked, ",") .. ")")
+ok(#ns.PickCards(20, true, "yy") == 8 and #ns.PickCards(20, false, "yy") == 5, "a quick round takes the next contract's new items too; a quiz doesn't")
+
+-- helpers: the player's situation
+local function HideAll()
+    for _, f in ipairs({ SirrBook, LFGDungeonReadyPopup, ReadyCheckFrame, CinematicFrame, MovieFrame, TidesAloftFrame, StarsAloftFrame, SirrPopQuiz }) do
+        if f then f:Hide() end
+    end
+end
+local function SetIdleOnTaxi()
+    M.cond = { taxi = true }
+    HideAll()
+    qs.mode, qs.pausedUntil = "sometimes", 0
+    M.now = M.now + 21 * 60      -- past the last quiz's 20 minutes
+end
+local function SetCondition(case, v)
+    if case == "book" then
+        if v then ns.Book.Open() else SirrBook:Hide() end
+    elseif case == "cinematic" then CinematicFrame:SetShown(v)
+    elseif case == "movie" then MovieFrame:SetShown(v)
+    elseif case == "ready check" then ReadyCheckFrame:SetShown(v)
+    elseif case == "dungeon ready" then LFGDungeonReadyPopup:SetShown(v)
+    elseif case == "flight game" or case == "stars game" then
+        local name = case == "flight game" and "TidesAloftFrame" or "StarsAloftFrame"
+        if not _G[name] then CreateFrame("Frame", name, UIParent) end
+        _G[name]:SetShown(v)
+    else
+        M.cond[case] = v
+    end
+end
+local function SetResting(v)
+    M.cond.taxi, M.cond.resting = false, v
+    M.pos = { M.pos[1] + 5, M.pos[2] }   -- walked into town
+end
+local function StandStill(secs)
+    Q.Tick()
+    M.now = M.now + secs
+end
+local function ShowQuiz(id)
+    if SirrPopQuiz then SirrPopQuiz:Hide() end
+    return Q.Show(id)
+end
+local function QuizTexts() return table.concat(M.Texts(SirrPopQuiz), "\n") end
+-- answers the quiz's current card (right or wrong) with its buttons, then Next
+local function QuizAnswer(right)
+    local ex = Q.Current()
+    if not ex then return end
+    if ex.self then
+        if ex.reveal then M.Button(SirrPopQuiz, "Check"):Click() end
+        Q.Frame()[right and "yes" or "no"]:Click()
+    else
+        for i, o in ipairs(ex.opts) do
+            if (o.right and right) or (not o.right and not right) then Q.Frame().opts[i]:Click() break end
+        end
+    end
+    Q.Frame().next:Click()      -- "Next", or "Done" on the last card
+end
+
+-- decks in both languages
+T = ns.Today()
+ns.P("xx").srs = { ["W:hola"] = { b = 1, d = T - 5 }, ["W:adios"] = { b = 3, d = T + 9 }, ["W:gracias"] = { b = 2, d = T + 9 },
+    ["W:si"] = { b = 2, d = T + 3 } }
+ns.P("yy").srs = { ["B:1"] = { b = 1, d = T + 2 }, ["B:2"] = { b = 0, d = T + 1 }, ["B:9"] = { b = 1, d = T + 3 } }
+
+-- never_cases: each condition alone blocks the quiz
+for _, case in ipairs({ "combat", "instance", "casting", "invite", "book", "cinematic", "flight game" }) do
+    SetIdleOnTaxi(); SetCondition(case, true)
+    ok(ns.Quiz.Blocked() == case, "no pop quiz: " .. case)
+    SetCondition(case, false)
+end
+local also = { channel = "casting", ["ready check"] = "invite", ["dungeon ready"] = "invite", movie = "cinematic", ["stars game"] = "flight game" }
+for case, why in pairs(also) do
+    SetIdleOnTaxi(); SetCondition(case, true)
+    ok(ns.Quiz.Blocked() == why, "no pop quiz: " .. case .. " (" .. why .. ")")
+    SetCondition(case, false)
+end
+SetIdleOnTaxi(); M.cond.taxi = false
+ok(ns.Quiz.Blocked() == "not idle", "out in the world, not on a flight path or in town: no quiz")
+SetIdleOnTaxi()
+ok(ns.Quiz.Blocked() == nil, "on a flight path with nothing else going on, a quiz may show")
+ns.Quiz.Tick()
+ok(SirrPopQuiz:IsShown() and ns.Quiz.Count() == 3, "it shows three cards")
+ok(SirrPopQuiz:GetWidth() == 340 and QuizTexts():find("1 of 3", 1, true) and M.Button(SirrPopQuiz, "Open the book"), "a small card: 340 wide, \"1 of 3\", Open the book")
+ok(ns.Quiz.Blocked() == "too soon", "one quiz, then not again for a while")
+ns.Quiz.Tick()
+ok(SirrPopQuiz:IsShown() and ns.Quiz.Count() == 3, "the ticker leaves a quiz that's showing alone")
+M.Button(SirrPopQuiz, "Not now"):Click()
+ok(not SirrPopQuiz:IsShown() and ns.Quiz.Blocked() == "paused", "Not now pauses quizzes")
+M.now = M.now + 30 * 60 + 1
+ok(ns.Quiz.Blocked() == "too soon" or ns.Quiz.Blocked() == nil, "after 30 minutes the pause ends")
+SetResting(true); StandStill(59)
+ok(ns.Quiz.Blocked() == "not idle", "in town, not before a minute standing still")
+StandStill(1)
+ok(ns.Quiz.Blocked() == nil or ns.Quiz.Blocked() == "too soon", "in town after a minute: allowed")
+M.pos = { M.pos[1] + 1, M.pos[2] }
+ok(ns.Quiz.Blocked() == "not idle", "a step, and the minute starts again")
+SirrDB.set.quiz.mode = "off"
+ok(ns.Quiz.Blocked() == "off", "Off means off")
+SirrDB.set.quiz.volume = 0; ShowQuiz()
+ok(#M.sounds == 0, "silent by default")
+SirrDB.set.quiz.volume = 2; ShowQuiz()
+ok(M.sounds[#M.sounds]:find("pageturn_2"), "the slider picks the sound's loudness")
+ok(M.soundChannels[#M.soundChannels] == "SFX" and M.FontExists(M.sounds[#M.sounds]), "on the sound effects channel, and the file is there (" .. M.sounds[#M.sounds] .. ")")
+for v = 1, 3 do ok(M.FontExists(("Interface\\AddOns\\Sirr\\Sounds\\pageturn_%d.ogg"):format(v)), "pageturn_" .. v .. ".ogg is in Sounds") end
+SirrDB.set.quiz.volume = 0
+
+-- how often: Sometimes 20 minutes, Often 10
+SetIdleOnTaxi(); ShowQuiz(); SirrPopQuiz:Hide()
+M.now = M.now + 11 * 60
+ok(ns.Quiz.Blocked() == "too soon", "Sometimes: not again within 20 minutes")
+SirrDB.set.quiz.mode = "often"
+ok(ns.Quiz.Blocked() == nil, "Often: again after 10")
+
+-- which language: both take turns; one by name; a language with no cards is skipped
+SetIdleOnTaxi()
+ShowQuiz(); local first = Q.Lang()
+ShowQuiz(); local second = Q.Lang()
+ok(first ~= second and (first == "xx" or first == "yy") and (second == "xx" or second == "yy"), "Both: the languages take turns (" .. tostring(first) .. ", " .. tostring(second) .. ")")
+SirrDB.set.quiz.lang = "yy"
+ShowQuiz(); ok(Q.Lang() == "yy" and QuizTexts():find("Fake B", 1, true), "one language by name, named in the card's header")
+local keptY = ns.P("yy").srs
+ns.P("yy").srs = {}
+SetIdleOnTaxi()
+ok(ns.Quiz.Blocked() == "nothing to ask", "a language with an empty deck has nothing to ask")
+SirrDB.set.quiz.lang = "both"
+ShowQuiz(); ShowQuiz()
+ok(Q.Lang() == "xx" and ns.Quiz.Blocked() ~= "nothing to ask", "Both skips a language with an empty deck")
+ns.P("yy").srs = keptY
+
+-- answering: the deck and XP of the quiz's own language, as in the book
+SirrDB.set.lang = "yy"
+SirrDB.set.quiz.lang = "xx"
+local xpX, xpY = ns.P("xx").xp, ns.P("yy").xp
+ShowQuiz()
+local ids = {}
+for _, ex in ipairs(Q.List()) do ids[#ids + 1] = ex.it.id end
+ok(table.concat(ids, ",") == "W:hola,W:si,W:gracias", "the due card first, then the least known (" .. table.concat(ids, ",") .. ")")
+local kinds = {}
+for _, ex in ipairs(Q.List()) do kinds[#kinds + 1] = ex.kind; ok(not ex.build and (ex.self or (ex.opts and #ex.opts <= 4)), "a quiz card is say-it-aloud or a choice: " .. ex.kind) end
+QuizAnswer(true)
+ok(ns.P("xx").srs["W:hola"].b == 2 and ns.P("xx").xp == xpX + 4 and ns.P("yy").xp == xpY and ns.Lang().id == "yy",
+    "a due card answered right moves up in its own language's deck, +4 XP there; the book's language stays")
+ok(QuizTexts():find("2 of 3", 1, true), "on to the second card")
+QuizAnswer(false)
+ok(ns.P("xx").srs["W:si"].b == 0 and ns.P("xx").srs["W:si"].d == ns.Today() + 1, "a known card missed starts over")
+QuizAnswer(true)
+ok(ns.P("xx").srs["W:gracias"].b == 2 and ns.P("xx").srs["W:gracias"].d == T + 9, "a card that wasn't due, answered right, keeps its date")
+ok(ns.P("xx").xp == xpX + 8 and QuizTexts():find("2 / 3", 1, true) and M.Button(SirrPopQuiz, "Close"), "the end: 2 / 3, +8 XP, Close")
+M.Button(SirrPopQuiz, "Close"):Click()
+ok(not SirrPopQuiz:IsShown(), "Close closes it")
+SirrDB.set.lang = "xx"
+
+-- its buttons, its place, combat, the book
+ShowQuiz(); Q.Frame().close:Click()
+ok(not SirrPopQuiz:IsShown() and SirrDB.set.quiz.pausedUntil == 0, "X closes the card (no pause)")
+ShowQuiz()
+local f = Q.Frame()
+f.__left, f.__top = 300, 700
+f.head.__scripts.OnDragStart(f.head); f.head.__scripts.OnDragStop(f.head)
+ok(SirrDB.set.quiz.point and SirrDB.set.quiz.point[1] == 300 and SirrDB.set.quiz.point[2] == 700, "dragged: its place is saved")
+ShowQuiz()
+local pt, rel, rp, px, py = f:GetPoint(1)
+ok(pt == "TOPLEFT" and rel == UIParent and rp == "BOTTOMLEFT" and px == 300 and py == 700, "and it comes back there")
+-- a book run isn't disturbed by a quiz
+SirrDB.set.quiz.lang = "both"
+StartContractTest("x3")
+local bookEx = ns.Practice.Current()
+SirrBook:Hide()
+ShowQuiz("xx"); QuizAnswer(true)
+ok(ns.Practice.Current() == bookEx and ns.Practice.Progress() == 1, "a quiz doesn't touch a test left open in the book")
+ns.Practice.Hide()
+ShowQuiz("xx")
+local hola = ns.P("xx").srs["W:hola"].b
+ns.P("xx").srs["W:hola"].d = ns.Today() - 1
+ShowQuiz("xx"); QuizAnswer(true)
+M.Fire("PLAYER_REGEN_DISABLED")
+ok(not SirrPopQuiz:IsShown() and ns.P("xx").srs["W:hola"].b == hola + 1, "combat hides the card; answers already given are kept")
+ShowQuiz()
+ns.Book.Open()
+ok(not SirrPopQuiz:IsShown(), "opening the book closes the card")
+SirrBook:Hide()
+SirrDB.set.lang = "yy"
+ShowQuiz("xx")
+M.Button(SirrPopQuiz, "Open the book"):Click()
+ok(not SirrPopQuiz:IsShown() and SirrBook:IsShown() and ns.Book.Current() == "home" and ns.Lang().id == "xx", "Open the book: the book at Home, in the quiz's language")
+SirrBook:Hide()
+SetIdleOnTaxi(); ShowQuiz()
+M.cond.instance = true
+Q.Tick()
+ok(not SirrPopQuiz:IsShown(), "a card showing goes away when you enter a dungeon")
+M.cond.instance = false
+
+-- settings: buttons and a slider, no commands
+ns.Book.Show("settings")
+ok(Texts():find("Pop quizzes", 1, true) and Texts():find("Pop-quiz sound", 1, true), "the settings have a Pop quizzes section")
+M.Button(SirrBook, "Often"):Click()
+ok(SirrDB.set.quiz.mode == "often", "Often")
+M.Button(SirrBook, "Off"):Click()
+ok(SirrDB.set.quiz.mode == "off", "Off")
+M.Button(SirrBook, "Sometimes"):Click()
+ok(SirrDB.set.quiz.mode == "sometimes", "Sometimes")
+local function LangButton(name)
+    local box = ns.Book.Frame()
+    local function Find(fr)
+        for _, k in ipairs(fr.__kids or {}) do
+            if k.__shown then
+                if k.__kind == "Button" and k.quizLang and k.text.__text == name then return k end
+                local found = Find(k)
+                if found then return found end
+            end
+        end
+    end
+    return Find(box)
+end
+LangButton("Fake B"):Click()
+ok(SirrDB.set.quiz.lang == "yy", "quiz language: Fake B")
+LangButton("Both"):Click()
+ok(SirrDB.set.quiz.lang == "both", "quiz language: Both")
+local slider
+for _, fr in ipairs(M.frames) do
+    if fr.__kind == "Slider" and fr:IsVisible() and fr.__parent and table.concat(M.Texts(fr.__parent), "|"):find("Pop-quiz sound", 1, true) then slider = fr end
+end
+local sounds = #M.sounds
+slider:SetValue(3)
+ok(SirrDB.set.quiz.volume == 3 and table.concat(M.Texts(slider.__parent), "|"):find("Loud", 1, true) and #M.sounds == sounds + 1 and M.sounds[#M.sounds]:find("pageturn_3"),
+    "the sound slider: Loud, and you hear it")
+slider:SetValue(0)
+ok(SirrDB.set.quiz.volume == 0 and table.concat(M.Texts(slider.__parent), "|"):find("Off", 1, true) and #M.sounds == sounds + 1, "Off: silent")
+SirrBook:Hide()
+HideAll()
+M.cond = {}
+table.remove(ns.Langs); ns.LANG.yy = nil
+ok(#M.errors == 0, "pop quizzes: no errors " .. table.concat(M.errors, " | "))
 
 -- === no_language: the core alone ==============================================================
 SirrBook:Hide()

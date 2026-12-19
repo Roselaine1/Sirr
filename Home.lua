@@ -1,5 +1,6 @@
 -- Sirr — Home, the page the book opens on: a quick round on top (eight cards, about two minutes:
--- the due reviews first, then the next contract's new phrases), the Speaking drill beside it, the
+-- the due reviews first, then the next contract's new phrases, then the cards you know least: the
+-- same picker as the pop quiz, ns.PickCards), the Speaking drill beside it, the
 -- readiness note (ready for the next set of lessons?), and the contracts up next and done lately.
 -- Every answer in a quick round counts as it's given, so closing the book partway loses nothing.
 
@@ -14,16 +15,18 @@ local EDGE = { 0.71, 0.60, 0.45 }
 
 local function Plural(n, one, many) return n == 1 and one or (many or one .. "s") end
 
--- What's in a round: due reviews and new items (of the next contract), and the line that says so.
+-- What's in a round: due reviews, new items (of the next contract) and the cards you know least,
+-- and the line that says so.
 local function Plan()
-    local ids = ns.QuickRound()
-    local srs, due = ns.P().srs, 0
-    for _, id in ipairs(ids) do if srs[id] then due = due + 1 end end
-    local new, nextL = #ids - due, ns.NextLesson()
+    local ids, how = ns.QuickRound()
+    local n = { due = 0, new = 0, weak = 0 }
+    for _, id in ipairs(ids) do n[how[id]] = n[how[id]] + 1 end
+    local nextL = ns.NextLesson()
     local kind = nextL and nextL.speak and "phrase" or "word"
     local parts = {}
-    if due > 0 then parts[#parts + 1] = ("%d due %s"):format(due, Plural(due, "review")) end
-    if new > 0 then parts[#parts + 1] = ('%d new %s from "%s"'):format(new, Plural(new, kind), nextL.t) end
+    if n.due > 0 then parts[#parts + 1] = ("%d due %s"):format(n.due, Plural(n.due, "review")) end
+    if n.new > 0 then parts[#parts + 1] = ('%d new %s from "%s"'):format(n.new, Plural(n.new, kind), nextL.t) end
+    if n.weak > 0 then parts[#parts + 1] = ("%d %s you know least"):format(n.weak, Plural(n.weak, "card")) end
     local line
     if #ids == 0 then
         line = nextL and "Nothing to do in a quick round right now: the next contract brings new words."
@@ -34,32 +37,20 @@ local function Plan()
     return ids, line
 end
 
--- The deck has spoken phrases (for the Speaking drill).
-local function HasSpoken()
-    local items = ns.Lang().items
-    for id in pairs(ns.P().srs) do
-        local it = items[id]
-        if it and it.speak and it.m then return true end
-    end
-    return false
-end
-
 -- === A QUICK ROUND ===========================================================================
 function H.Round(page)
-    local ids = ns.QuickRound()
+    local ids, how = ns.QuickRound()
     if #ids == 0 then return B.Show("home") end
     if page.holder then page.holder:Hide() end
     local def = ns.Lang()
-    local srs = ns.P().srs
-    local list, fresh = {}, {}
+    local list = {}
     for _, id in ipairs(ids) do
         local it = def.items[id]
         local ex
-        if srs[id] then
+        if how[id] ~= "new" then
             ex = ns.Practice.Make(it)
         else
             -- a new one: shown as say-it-aloud (Check shows it and plays it), then into the deck
-            fresh[id] = true
             ex = it.m and ns.Practice.Make(it, "say") or ns.Practice.Make(it)
             if ex and ex.kind == "say" then
                 ex.ask = ("New: say it in %s. Check shows you how."):format(it.speak and def.text.spoken or def.name)
@@ -73,13 +64,8 @@ function H.Round(page)
         noRetry = true,
         onAnswer = function(ex, right)
             local id = ex.it.id
-            if fresh[id] then
-                fresh[id] = nil
-                ns.AddItem(id)
-                added = added + 1
-            else
-                ns.Reviewed(id, right)
-            end
+            if how[id] == "new" and not ns.P().srs[id] then added = added + 1 end
+            ns.Answered(id, right, how[id])
             if right then
                 gained = gained + XP_RIGHT
                 ns.AddXP(XP_RIGHT)
@@ -177,7 +163,7 @@ local function Page(page)
     go:SetEnabled(n > 0)
     local drill = U.Button(quick, "Speaking drill", 190, 38, function() B.Show("review", "drill") end, "plain", 18)
     drill:SetPoint("LEFT", go, "RIGHT", 10, 0)
-    drill:SetEnabled(HasSpoken())
+    drill:SetEnabled(#ns.Spoken() > 0)
 
     -- ready for the next set?
     local r = ns.Ready()
@@ -193,7 +179,8 @@ local function Page(page)
         rt:SetText("Ready for the next set: ask Claude for the next lessons.")
     else
         rt:SetText(("Not yet: %d%% of your deck is well known (goal %d%%), %d %s left."):format(
-            math.floor(r.known * 100 + 0.5), math.floor(ns.READY_KNOWN * 100 + 0.5), r.left, Plural(r.left, "contract")))
+            -- rounded down, so it never says 75% while not there yet
+            math.floor(r.known * 100 + 1e-6), math.floor(ns.READY_KNOWN * 100 + 0.5), r.left, Plural(r.left, "contract")))
     end
     local how = U.Text(ready, 14, U.FADED)
     how:SetPoint("BOTTOMLEFT", 18, 16); how:SetWidth(366)

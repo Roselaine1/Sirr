@@ -20,10 +20,16 @@ Install Sirr and at least one language. With no language installed, the book say
   grade yourself. You **shadow** the voice, **role-play** conversations by picking your replies,
   and older phrases are mixed into every new test.
 - **Home** is where the book opens: a **quick round** (8 cards, about 2 minutes: your due reviews
-  first, then the next contract's new phrases) and a **speaking drill**, a note that says when you're
+  first, then the next contract's new phrases, then the cards you know least) and a **speaking drill**, a note that says when you're
   ready for the next set of lessons, and your next and latest contracts. A **language switch** in
   the header changes language. Each answer counts as you give it, a contract test closed halfway
   carries on where it stopped, and the book gets out of the way when combat starts.
+- **Pop quizzes.** When you're plainly idle (on a flight path, or standing still in town for a
+  minute) a small card asks three cards from your deck, mostly say-it-aloud. Never in combat, in a
+  dungeon, while casting, with an invite up, with the book open, in a cinematic or while Tides
+  Aloft or Stars Aloft is on screen. Settings: Off / Sometimes (every 20 minutes at most) / Often
+  (10), which language, and a page-turn sound (off unless you pick Soft, Medium or Loud). "Not now"
+  pauses them for 30 minutes; drag the card wherever you like.
 - **The voice.** The game reads the language aloud with its own text-to-speech, through a Windows
   voice for that language. Volume, speed, mute and the voice (picked for each language) are in Settings. Without a voice the
   course still works; listening questions just don't come up.

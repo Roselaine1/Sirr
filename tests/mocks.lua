@@ -2,7 +2,8 @@
 -- the clock and the cursor. Just enough to load the addon, open every page and click through.
 
 MOCK = { frames = {}, events = {}, errors = {}, spoken = {}, voices = {}, now = 1765000000, cursor = { 0, 0 },
-         mouseDown = false, fontsSet = {}, addonDirs = {} }
+         mouseDown = false, fontsSet = {}, addonDirs = {}, sounds = {}, soundChannels = {}, tickers = {},
+         cond = {}, pos = { 100, 200 } }
 local M = MOCK
 
 local Obj = {}
@@ -58,6 +59,9 @@ function METHODS:SetAllPoints(rel)
     self.__points = { { "TOPLEFT", rel or self.__parent, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", rel or self.__parent, "BOTTOMRIGHT", 0, 0 } }
 end
 function METHODS:SetJustifyH(j) self.__justify = j end
+-- (the preview draws these as the game does: at most n lines, or one line cut with "...")
+function METHODS:SetMaxLines(n) self.__maxLines = n end
+function METHODS:SetWordWrap(v) self.__nowrap = not v end
 function METHODS:GetPoint(i) local p = self.__points[i or 1]; if p then return unpack(p) end end
 function METHODS:SetSize(w, h) self.__w, self.__h = w, h; self.__wsetreal = true end
 function METHODS:SetWidth(w) self.__w = w; self.__wsetreal = true end
@@ -123,6 +127,7 @@ function METHODS:Enable() self:SetEnabled(true) end
 function METHODS:Disable() self:SetEnabled(false) end
 function METHODS:GetLeft() return self.__left or 100 end
 function METHODS:GetBottom() return self.__bottom or 100 end
+function METHODS:GetTop() return self.__top or 600 end
 function METHODS:GetCenter() return 500, 400 end
 function METHODS:SetChecked(v) self.__checked = v end
 function METHODS:GetChecked() return self.__checked end
@@ -177,6 +182,36 @@ function date(fmt, t) return os.date(fmt, t or M.now) end
 function GetCursorPosition() return M.cursor[1], M.cursor[2] end
 function IsMouseButtonDown() return M.mouseDown end
 function PlaySound() end
+function PlaySoundFile(path, channel)
+    table.insert(M.sounds, path)
+    table.insert(M.soundChannels, channel)
+    return true
+end
+
+-- The timers: a ticker is only recorded (the tests call what it would run themselves).
+C_Timer = {
+    NewTicker = function(secs, fn)
+        local t = { secs = secs, fn = fn }
+        function t.Cancel() t.cancelled = true end
+        table.insert(M.tickers, t)
+        return t
+    end,
+    After = function(_, fn) fn() end,
+}
+
+-- What the player is doing (MOCK.cond: combat, instance, casting, channel, invite, taxi, resting;
+-- MOCK.pos: where they stand) and the game's frames a pop quiz keeps out of the way of.
+function UnitAffectingCombat() return M.cond.combat and true or false end
+function IsInInstance() if M.cond.instance then return true, "party" end return false, "none" end
+function UnitCastingInfo() if M.cond.casting then return "Mend Pet" end end
+function UnitChannelInfo() if M.cond.channel then return "Mind Flay" end end
+function StaticPopup_Visible(which) if M.cond.invite and which == "PARTY_INVITE" then return "StaticPopup1" end end
+function UnitOnTaxi() return M.cond.taxi and true or false end
+function IsResting() return M.cond.resting and true or false end
+function UnitPosition() return M.pos[1], M.pos[2], 0, 0 end
+for _, name in ipairs({ "LFGDungeonReadyPopup", "ReadyCheckFrame", "CinematicFrame", "MovieFrame" }) do
+    New("Frame", name, UIParent).__shown = false
+end
 
 C_VoiceChat = {
     GetTtsVoices = function() return M.voices end,

@@ -67,8 +67,21 @@ local DEFAULTS = {
         voices = {},    -- [language id] = the voice's name, when you've picked one for it
         mute = false,
         minimap = { angle = 215, hidden = false },
+        -- pop quizzes (PopQuiz.lua): how often (off, sometimes, often), in which language ("both" or
+        -- an id), the page-turn sound's loudness (0 silent, 1-3), a pause ("Not now") and the card's place
+        quiz = { mode = "sometimes", lang = "both", volume = 0, pausedUntil = 0 },
     },
 }
+local QUIZ_MODES = { off = true, sometimes = true, often = true }
+
+-- Settings Fill can't check: a known quiz mode, a loudness of 0 to 3, a place of two numbers.
+local function CheckQuiz(q)
+    if not QUIZ_MODES[q.mode] then q.mode = "sometimes" end
+    q.volume = math.max(0, math.min(3, math.floor(q.volume)))
+    if q.point ~= nil and not (type(q.point) == "table" and type(q.point[1]) == "number" and type(q.point[2]) == "number") then
+        q.point = nil
+    end
+end
 
 local function Fill(t, d)
     for k, v in pairs(d) do
@@ -99,7 +112,11 @@ local function Check(p)
         end
     end
     for id, r in pairs(p.resume) do
-        if type(r) ~= "table" or type(r.ids) ~= "table" or type(r.kinds) ~= "table" or type(r.at) ~= "number" then p.resume[id] = nil end
+        if type(r) ~= "table" or type(r.ids) ~= "table" or type(r.kinds) ~= "table" or type(r.at) ~= "number" then
+            p.resume[id] = nil
+        else
+            r.at = math.max(1, math.floor(r.at))    -- never before the first question
+        end
     end
     checked[p] = true
     return p
@@ -225,57 +242,104 @@ function ns.Reviewed(id, right)
     card.d = ns.Today() + INTERVALS[math.min(#INTERVALS, card.b + 1)]
 end
 
-function ns.Due()
-    local def = ns.Lang()
+-- The current language's (or the language id's) due cards, deck size and next contract.
+local function LangOf(id) return id and ns.LANG[id] or ns.Lang() end
+
+function ns.Due(lang)
+    local def = LangOf(lang)
     local today, out = ns.Today(), {}
     if not def then return out end
-    for id, card in pairs(ns.P().srs) do
+    for id, card in pairs(ns.P(def.id).srs) do
         if type(card) == "table" and type(card.d) == "number" and card.d <= today and def.items[id] then out[#out + 1] = id end
     end
     table.sort(out)
     return out
 end
 
-function ns.DeckSize()
-    local def, n = ns.Lang(), 0
+function ns.DeckSize(lang)
+    local def, n = LangOf(lang), 0
     if not def then return 0 end
-    for id in pairs(ns.P().srs) do if def.items[id] then n = n + 1 end end
+    for id in pairs(ns.P(def.id).srs) do if def.items[id] then n = n + 1 end end
     return n
 end
 
-function ns.NextLesson()
-    local def = ns.Lang()
+function ns.NextLesson(lang)
+    local def = LangOf(lang)
     if not def then return end
-    local done = ns.P().done
+    local done = ns.P(def.id).done
     for _, lesson in ipairs(def.lessons) do
         if not done[lesson.id] then return lesson end
     end
 end
 
--- === QUICK ROUNDS AND READINESS =======================================================
--- A quick round (Home): n cards (8, about two minutes). The due cards first, oldest first (cards due
--- the same day in a random order), then the next contract's items that aren't in the deck yet, in
--- lesson order. A new item joins the deck once it has been answered.
+-- === QUICK ROUNDS, POP QUIZZES AND READINESS ==========================================
+-- The one card picker (Home's quick round and the pop quiz): n cards of the current language (or of
+-- the language id). The due cards first, oldest first (cards due the same day in a random order);
+-- then, with withNew (a quick round), the next contract's items that aren't in the deck yet, in
+-- lesson order; then the deck's least known cards (lowest box first, then the one answered longest
+-- ago), so there is always something to practise while the deck has cards.
+-- -> ids, and how each was picked: how[id] = "due", "new" or "weak".
 ns.QUICK = 8
-function ns.QuickRound(n)
-    n = n or ns.QUICK
-    local srs, out = ns.P().srs, {}
-    local due = ns.Shuffle(ns.Due())
-    local order = {}
-    for i, id in ipairs(due) do order[id] = i end
-    table.sort(due, function(a, b)
-        if srs[a].d ~= srs[b].d then return srs[a].d < srs[b].d end
-        return order[a] < order[b]
-    end)
-    for _, id in ipairs(due) do
-        if #out >= n then return out end
-        out[#out + 1] = id
+local function Answered(card)    -- the day a card was last answered, from its box and due day
+    return card.d - INTERVALS[math.min(#INTERVALS, card.b + 1)]
+end
+function ns.PickCards(n, withNew, lang)
+    local out, how = {}, {}
+    local def = LangOf(lang)
+    if not def then return out, how end
+    local srs = ns.P(def.id).srs
+    local function Add(id, why)
+        if #out < n and not how[id] then out[#out + 1] = id; how[id] = why end
     end
-    local nextL = ns.NextLesson()
-    for _, it in ipairs(nextL and nextL.items or {}) do
-        if #out >= n then break end
-        if type(srs[it.id]) ~= "table" and ns.Lang().items[it.id] == it then out[#out + 1] = it.id end
+    local function ByAge(list, key)
+        local order = {}
+        for i, id in ipairs(list) do order[id] = i end
+        table.sort(list, function(a, b)
+            local ka, kb = key(srs[a]), key(srs[b])
+            for i = 1, #ka do if ka[i] ~= kb[i] then return ka[i] < kb[i] end end
+            return order[a] < order[b]
+        end)
+        return list
     end
+    for _, id in ipairs(ByAge(ns.Shuffle(ns.Due(def.id)), function(c) return { c.d } end)) do Add(id, "due") end
+    if withNew then
+        local nextL = ns.NextLesson(def.id)
+        for _, it in ipairs(nextL and nextL.items or {}) do
+            if type(srs[it.id]) ~= "table" and def.items[it.id] == it then Add(it.id, "new") end
+        end
+    end
+    if #out < n then
+        local rest = {}
+        for id in pairs(srs) do if def.items[id] and not how[id] then rest[#rest + 1] = id end end
+        table.sort(rest)
+        for _, id in ipairs(ByAge(ns.Shuffle(rest), function(c) return { c.b, Answered(c) } end)) do Add(id, "weak") end
+    end
+    return out, how
+end
+
+-- A quick round (Home): eight cards, about two minutes. A new item joins the deck once answered.
+function ns.QuickRound(n) return ns.PickCards(n or ns.QUICK, true) end
+
+-- An answer from a quick round or a pop quiz counts for the deck: a due card is reviewed, a new one
+-- joins the deck, and a card practised early (picked as least known) starts over if missed, while a
+-- right answer leaves its date alone (practising early never pushes a card on).
+function ns.Answered(id, right, how)
+    if how == "new" then
+        ns.AddItem(id)
+    elseif how == "due" or not right then
+        ns.Reviewed(id, right)
+    end
+end
+
+-- The deck's spoken phrases, sorted (Home's Speaking drill button and the Review drill share this).
+function ns.Spoken(lang)
+    local def, out = LangOf(lang), {}
+    if not def then return out end
+    for id in pairs(ns.P(def.id).srs) do
+        local it = def.items[id]
+        if it and it.speak and it.m then out[#out + 1] = id end
+    end
+    table.sort(out)
     return out
 end
 
@@ -315,6 +379,7 @@ ns.On("ADDON_LOADED", function(_, name)
     Migrate(SirrDB)
     Fill(SirrDB, DEFAULTS)
     MigrateVoice(SirrDB.set)
+    CheckQuiz(SirrDB.set.quiz)
     for id, p in pairs(SirrDB.lang) do
         if type(p) == "table" then Check(p) else SirrDB.lang[id] = nil end
     end
