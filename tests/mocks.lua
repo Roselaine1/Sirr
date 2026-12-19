@@ -93,6 +93,7 @@ function M.FontExists(path)
     f:close()
     return true
 end
+M.FileExists = M.FontExists    -- any addon file (a picture's texture: path .. ".tga")
 function METHODS:SetFont(path, size)
     if not M.FontExists(path) then return false end
     self.__font, self.__fontSize = path, size

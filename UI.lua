@@ -241,6 +241,31 @@ function U.Card(parent, w, h)
     return f
 end
 
+-- A framed picture (a language's scene or word picture) drawn on the card itself, size x size,
+-- with an ink border like the cards'. Textures on the card, not a child frame: regions draw under
+-- child frames, so a frame of its own would hide the card's text. pic:Set(path) shows it (path: a
+-- texture without its extension), pic:Set(nil) hides it and its border. Place it with SetPoint.
+function U.Picture(parent, size)
+    local pic = parent:CreateTexture(nil, "ARTWORK")
+    pic:SetSize(size, size)
+    pic.picture = true                  -- (tools/check_layout.py: text over it is a problem)
+    local function Edge(a, b, w, h)
+        local e = U.Tex(parent, "OVERLAY", U.INK[1], U.INK[2], U.INK[3], 0.25)
+        e:SetPoint(a, pic, a); e:SetPoint(b, pic, b)
+        if w then e:SetWidth(w) else e:SetHeight(h) end
+        e.picture = true
+        return e
+    end
+    pic.edges = { Edge("TOPLEFT", "TOPRIGHT", nil, 2), Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2),
+        Edge("TOPLEFT", "BOTTOMLEFT", 2), Edge("TOPRIGHT", "BOTTOMRIGHT", 2) }
+    pic.Set = function(self, path)
+        if path then self:SetTexture(path); self:Show() else self:Hide() end
+        for _, e in ipairs(self.edges) do if path then e:Show() else e:Hide() end end
+    end
+    pic:Set(nil)
+    return pic
+end
+
 -- A scrolling area: put things on .child, then call :SetContentHeight(h).
 function U.Scroll(parent)
     local sf = CreateFrame("ScrollFrame", nil, parent)

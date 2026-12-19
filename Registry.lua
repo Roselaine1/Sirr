@@ -41,7 +41,7 @@
 -- Modules are their own addons (Sirr_Arabic, ...) with their own ns, and reach the core only
 -- through the global Sirr:
 --   Sirr.RegisterLanguage(def) -> true, or false and the reason      Sirr.version
---   Sirr.UI        the book's building blocks (Text, TText, Target, Card, Button, Tex, colours ...)
+--   Sirr.UI        the book's building blocks (Text, TText, Target, Card, Button, Tex, Picture, colours ...)
 --                  and text that fits: Fit(fs, width) -> height (shrinks to 14, or 26 in the
 --                  language's font, then wraps), Height(fs, width), Lines(fs, width), Longest(fs)
 --                  (widths are measured once and kept: Width(path, size, text)); a Button's

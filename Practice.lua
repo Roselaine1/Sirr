@@ -224,6 +224,7 @@ local UW, UH = 760, 540     -- the exercise card (taller when a wrong answer's l
 local TW = 700              -- its texts' width
 local FW = UW - 30 - 230    -- the line after an answer, beside Continue
 local ROOM = 720 - 134 - 14 - 16 - 4   -- below the card's top on a book page (UI.lua: book 720, page from 134 to 14 from its edges)
+local PIC = 180             -- a picture on the card (say, rev, buildW: Practice.PIC_KINDS)
 
 local function Build(parent)
     ui = CreateFrame("Frame", nil, parent)
@@ -237,7 +238,8 @@ local function Build(parent)
     ui.prog:SetPoint("LEFT", ui.track, "LEFT"); ui.prog:SetHeight(8)
     ui.ask = U.Text(ui, 20, U.INK)
     ui.ask:SetPoint("TOPLEFT", 24, -38); ui.ask:SetWidth(UW - 48)
-    -- (the rest is placed top to bottom by Flow, each as tall as its text)
+    -- (the rest is placed top to bottom by Flow, each as tall as its text; the picture first)
+    ui.pic = U.Picture(ui, PIC)
     ui.big = U.Text(ui, 64, U.INK, "CENTER"); ui.big:SetWidth(TW)
     ui.english = U.Text(ui, 30, U.INK, "CENTER"); ui.english:SetWidth(TW)
     ui.sub = U.Text(ui, 18, U.FADED, "CENTER"); ui.sub:SetWidth(TW)
@@ -284,6 +286,15 @@ end
 
 -- Places what's shown top to bottom, each part as tall as its text (texts shrink a little to fit,
 -- then wrap), so nothing overlaps whatever its length.
+-- The card's height: its own, or taller for what it shows (and the line after an answer: need),
+-- drawn smaller if it would then leave the page. Never cut short.
+local function Size(need)
+    local h = math.max(UH, math.ceil((ui.flowEnd or 0) + 80), math.ceil(need or 0))
+    ui:SetHeight(h)
+    ui:SetScale(h > ROOM and ROOM / h or 1)
+    return h
+end
+
 local function Flow()
     local ex = run and run.ex
     local y = 38 + U.Fit(ui.ask, UW - 48) + 8
@@ -294,6 +305,7 @@ local function Flow()
         y = y + h + (gap or 10)
     end
     local function TextRow(fs) return fs:IsShown() and U.Fit(fs, TW, fs ~= ui.sub and fs ~= ui.shownSub) or 0 end
+    Put(ui.pic, PIC, 12)
     Put(ui.big, TextRow(ui.big), 4)
     Put(ui.english, TextRow(ui.english), 4)
     Put(ui.sub, TextRow(ui.sub), 12)
@@ -351,6 +363,7 @@ local function Flow()
         end
     end
     ui.flowEnd = y
+    Size()
 end
 
 local function HideAll()
@@ -358,8 +371,10 @@ local function HideAll()
     for _, b in ipairs(ui.opts) do b:Hide() end
     for _, b in ipairs(ui.tiles) do b:Hide() end
     for _, b in ipairs({ ui.hear, ui.undo, ui.check, ui.continue, ui.done1, ui.done2, ui.reveal, ui.yes, ui.no }) do b:Hide() end
+    ui.pic:Set(nil)
     ui.feedback:SetText("")
-    ui:SetHeight(UH); ui:SetScale(1)    -- (back to its own size after a long answer grew it)
+    ui.flowEnd = nil
+    ui:SetHeight(UH); ui:SetScale(1)    -- (back to its own size after a long answer or a picture grew it)
 end
 
 local function ShowAnswerSoFar()
@@ -384,6 +399,7 @@ local function Render()
     if ex.big then U.Target(ui.big, ex.size or 64); ui.big:SetText(ex.big); ui.big:Show() end
     if ex.sub then ui.sub:SetText(ex.sub); ui.sub:Show() end
     if ex.english then ui.english:SetText(ex.english); ui.english:Show() end
+    ui.pic:Set(ex.pic)
     if ex.hear or ex.say then
         ui.hear:SetLabel(ex.say and "Play again" or "Hear it")
         ui.hear:Show()
@@ -450,10 +466,8 @@ local function Finish(right)
     local top = (ui.flowEnd or 0) + 4
     if top + fh > UH - 10 then fh = U.Fit(ui.feedback, FW, true) end
     -- still too long (a sentence-long reply under four rows of choices): the card grows to hold it,
-    -- and draws a little smaller if it would then leave the page. Never cut short.
-    local h = math.max(UH, math.ceil(top + fh + 10))
-    ui:SetHeight(h)
-    ui:SetScale(h > ROOM and ROOM / h or 1)
+    -- and draws a little smaller if it would then leave the page (Size). Never cut short.
+    local h = Size(top + fh + 10)
     ui.feedback:ClearAllPoints()
     ui.feedback:SetPoint("TOPLEFT", 30, -math.max(top, h - 30 - fh))
     if not ex.self and ns.Voice(it) then ns.Speech.Say(ns.Voice(it)) end

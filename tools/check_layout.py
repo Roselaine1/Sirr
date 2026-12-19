@@ -17,6 +17,8 @@ A problem is any of these, one line each (exit 1 when there is one, else 0):
   - two visible texts overlap by more than 1px: 'overlaps "<other text>"'; a text runs over a
     bar, line, meter or picture, or over a button or card it isn't on (its own are fine). In a
     scrolling list the whole list is checked, not just what's in view
+  - a card's picture (UI.lua U.Picture, with its ink frame) under a text, a button or a card, or
+    reaching out of the card it's on
   - a text is cut short with "..." (one line that doesn't fit, more lines than allowed, or more
     lines than its box's height holds): long text wraps or shrinks instead
   - a character the text's font doesn't have (it would show as a box)
@@ -45,6 +47,12 @@ REPLY = {"s": "No soy de aqui, pero estoy aprendiendo a hablar bien.",
          "m": "I'm not from here, but I'm learning to speak it well.",
          "ps": "Soy Ana. De donde eres tu?", "pt": "SOY AH-nah. deh DOHN-deh EH-rehs TOO",
          "pm": "I'm Ana. Where are you from?"}
+# a picture on a card (Practice.PIC_KINDS: say, rev, buildW) with the most under it: a say card whose
+# task takes three lines, and a rev card whose choices are each too long for half a row
+TASK = ("You're at the counter of a busy cafe by the harbour, the waiter is looking your way and the "
+        "people behind you are getting restless. Ask for a coffee with milk, politely, and say that "
+        "you'd like to sit outside.")
+LONG_OPT = "hola hola buenos dias a todos y a todas en la sala del gremio"
 
 LUA_HELPERS = r"""
 local H = {}
@@ -196,6 +204,7 @@ class Checker:
         owner = o["__parent"]
         c = o["__color"]
         alpha = (c[4] if c and c[4] is not None else 1) * (owner["__alpha"] if owner else 1)
+        if o["picture"]: return self.box(lay, o)        # a card's picture or its frame: always counts
         if alpha < 0.05: return None
         if o["__kind"] == "Line":
             if not o["__start"]: return None
@@ -212,6 +221,11 @@ class Checker:
             if s(o["__layer"]) == "BACKGROUND" and abs(r[0] - orr[0]) < 1 and abs(r[1] - orr[1]) < 1 \
                     and abs(r[2] - orr[2]) < 1 and abs(r[3] - orr[3]) < 1:
                 return None
+        return (r[0], r[1], r[0] + r[2], r[1] + r[3])
+
+    @staticmethod
+    def box(lay, o):
+        r = lay.rect(o)
         return (r[0], r[1], r[0] + r[2], r[1] + r[3])
 
     def overlaps(self, lay, page, size, objs, texts):
@@ -267,8 +281,8 @@ class Checker:
             for p in pics:
                 px = meet(a, p)
                 if px:
-                    self.add(page, size, '"%s" runs over a %s drawn on the page' % (short(s(a[0]["__text"])),
-                             "line" if p[0]["__kind"] == "Line" else "bar, line or picture"), px)
+                    what = "picture" if p[0]["picture"] else "line" if p[0]["__kind"] == "Line" else "bar, line or picture"
+                    self.add(page, size, '"%s" runs over a %s drawn on the page' % (short(s(a[0]["__text"])), what), px)
             for f in frames:
                 if f[0]["__id"] in mine: continue
                 # (a frame inside the text's own frame, like a chip on a row, still counts)
@@ -277,6 +291,21 @@ class Checker:
                     label = f[0]["text"] and s(f[0]["text"]["__text"])
                     self.add(page, size, '"%s" runs over %s' % (short(s(a[0]["__text"])),
                              ('the button "%s"' % short(label)) if label else "a card it isn't on"), px)
+        # a picture: under a button or card (drawn over it: regions draw under child frames), or
+        # out of the card it's on
+        for p in pics:
+            if not p[0]["picture"]: continue
+            own = ancestors(p[0])
+            for f in frames:
+                if f[0]["__id"] in own: continue
+                px = meet(p, f)
+                if px:
+                    label = f[0]["text"] and s(f[0]["text"]["__text"])
+                    self.add(page, size, "a picture lies under %s" % (('the button "%s"' % short(label)) if label else "a card"), px)
+            b, where = self.bounds(lay, p[0])
+            worst = b and self.over(p[1], b)
+            if worst:
+                self.add(page, size, "a picture reaches out of %s %s" % (where, worst[0]), worst[1])
 
     @staticmethod
     def over(e, b):
@@ -572,6 +601,57 @@ def reply_stress(ck, game, H):
         P.Hide()
 
 
+def picture_stress(ck, game, H):
+    """Fake A's cards with a picture and the most under it (TASK, LONG_OPT): asked, checked,
+    answered wrong; in the book and in the pop quiz."""
+    lua, ns, G = game.lua, game.ns, game.G
+    ns.SetLang("xx")
+    voices(game, True)
+    lua.eval("""function(task, long)
+        local def = Sirr.Lang()
+        def.items["W:gracias"].task = task
+        for i, it in ipairs(def.words) do
+            if it.id ~= "W:gracias" then it.s = long .. " " .. i; it.a = it.s end
+        end
+    end""")(TASK, LONG_OPT)
+    B, P, Q = ns.Book, ns.Practice, ns.Quiz
+    XX = ns.LANG["xx"]
+    B.Show("review")
+    page = B.PageFrame("review")
+    for iid, kind, label in [("W:gracias", "say", "a three-line task"), ("W:hola", "rev", "long one-per-row choices")]:
+        ex = P.Make(XX["items"][iid], kind)
+        if not ex.pic: sys.exit("picture stress: %s has no picture on its %s card" % (iid, kind))
+        name = "xx exercise %s with a picture (%s)" % (kind, label)
+        if page.holder: page.holder.Hide(page.holder)
+        P.Start(page, lua.table_from([ex]), lua.eval("{ onDone = function() end, noRetry = true }"))
+        ck.snap(name)
+        if ex.reveal:
+            P.Reveal(); ck.snap(name + ", checked")
+        H.Answer(False); ck.snap(name + ", answered wrong")
+        P.Hide()
+    G.SirrBook.Hide(G.SirrBook)
+    for iid, kind, label in [("W:gracias", "say", "a three-line task"), ("W:hola", "rev", "long choices")]:
+        lua.eval("function(id) local p = Sirr.P(); p.srs = { [id] = { b = 1, d = 1 } } end")(iid)
+        for _ in range(200):
+            Q.Show("xx")
+            ex = Q.Current()
+            if s(ex.kind) == kind and s(ex.it.id) == iid: break
+        else:
+            sys.exit("picture stress: no %s pop quiz for %s" % (kind, iid))
+        name = "xx pop quiz %s with a picture (%s)" % (kind, label)
+        ck.snap(name, G.SirrPopQuiz)
+        if ex.reveal:
+            b = G.MOCK.Button(G.SirrPopQuiz, "Check"); b.Click(b); ck.snap(name + ", checked", G.SirrPopQuiz)
+        if ex.self:
+            b = Q.Frame()["no"]; b.Click(b)
+        else:
+            for idx, o in ex.opts.items():
+                if not o.right:
+                    b = Q.Frame().opts[idx]; b.Click(b); break
+        ck.snap(name + ", answered wrong", G.SirrPopQuiz)
+        Q.Frame().Hide(Q.Frame())
+
+
 def main(argv=None, module=None, extra=None, default_langs="xx,yy"):
     ap = argparse.ArgumentParser(description="Sirr's text-fit check")
     ap.add_argument("--langs", default=default_langs)
@@ -603,6 +683,11 @@ def main(argv=None, module=None, extra=None, default_langs="xx,yy"):
         H = game.lua.execute(LUA_HELPERS)
         ck = Checker(game, sizes)
         reply_stress(ck, game, H)
+        total += ck.report(); pages += ck.pages
+        game = render.Game(fake=True)
+        H = game.lua.execute(LUA_HELPERS)
+        ck = Checker(game, sizes)
+        picture_stress(ck, game, H)
         total += ck.report(); pages += ck.pages
     if module is None:
         # the core alone: "Install a language"

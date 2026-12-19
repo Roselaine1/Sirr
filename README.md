@@ -67,7 +67,10 @@ To update: **Fetch origin**, then **Pull origin** (in each repository), then res
 `python3 tests/run.py` (needs `pip install lupa`) tests the core with a made-up language.
 `python3 tools/preview.py` draws its pages as pictures in `/tmp/sirr_preview`.
 `python3 tools/check_layout.py` checks that no text spills, overlaps or is cut short, at nine
-window sizes. `luacheck .` must show 0 warnings. A language
+window sizes. `luacheck .` must show 0 warnings. Pictures: a language can show a framed scene or
+word picture on its say, rev and build cards (never where the picture would give the answer away);
+`python3 tools/make_textures.py SRC OUT --scenes key,...` turns its PNGs into the 512x512 (scene)
+and 256x256 (word) TGA textures it ships. A language
 registers with `Sirr.RegisterLanguage(def)`; what a definition holds and what the core offers
 modules are listed at the top of `Registry.lua`.
 

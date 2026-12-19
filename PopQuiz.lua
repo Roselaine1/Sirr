@@ -24,7 +24,8 @@ local INNER = W - 2 * PAD
 local HEAD = 34                     -- the dark header
 local FOOT = 40                     -- the footer (Not now, Open the book)
 local OPT = 32                      -- a choice's height (taller when its text wraps)
-local MOST = 420                    -- the tallest the card gets (for fitting it on the screen)
+local PIC = 96                      -- a picture on the card (say, rev: Practice.PIC_KINDS)
+local MOST = 420                    -- the tallest the card usually gets (for fitting it on the screen)
 local SIZE = 0.8                    -- the card's scale next to the book's
 local CARDS = 3
 local XP_RIGHT = 4                  -- per right answer, as in the book
@@ -148,11 +149,13 @@ local function Within(fn)
     end
 end
 
--- The size on screen: like the book (fits a 4K TV; Window size changes it), a little smaller.
+-- The size on screen: like the book (fits a 4K TV; Window size changes it), a little smaller; and
+-- smaller still if a card taller than usual (a picture over long choices) would leave the screen.
 local function Scale()
     local sh = UIParent:GetHeight() or 768
     local s = math.max(0.6, math.min(3, sh / 820)) * math.max(0.5, math.min(2, ns.S().scale or 1)) * SIZE
-    return math.max(0.2, math.min(s, sh * 0.9 / MOST))
+    local tall = math.max(MOST, card and card:GetHeight() or 0)
+    return math.max(0.2, math.min(s, sh * 0.9 / tall))
 end
 
 local function Place()
@@ -230,7 +233,8 @@ local function Build()
     card.prog:SetPoint("TOPLEFT", card.track, "TOPLEFT"); card.prog:SetSize(1, 4)
     card.ask = Text(13, U.FADED, "LEFT")
     card.ask:SetPoint("TOPLEFT", PAD, -(HEAD + 16))
-    -- the prompt: a text in the language (big, sub) or in English
+    -- the picture (when the card has one), then the prompt: a text in the language (big, sub) or in English
+    card.pic = U.Picture(card, PIC)
     card.big = Text(22, U.INK, "CENTER")
     card.english = Text(17, U.INK, "CENTER")
     card.sub = Text(12, U.FADED, "CENTER")
@@ -297,6 +301,7 @@ local function Flow()
         r:SetPoint(point or "TOP", card, "TOP", x or 0, -y)
         y = y + h + (gap or 6)
     end
+    Put(card.pic, PIC, 6)
     for _, r in ipairs({ card.score, card.big, card.english, card.sub }) do Put(r, r:IsShown() and TextRow(r) or 0, 4) end
     Put(card.result, card.result:IsShown() and TextRow(card.result) or 0)
     Put(card.hear, card.hear:GetHeight())
@@ -318,12 +323,14 @@ local function Flow()
         y = y + math.max(card.next:GetHeight(), TextRow(card.feedback)) + 6
     end
     card:SetHeight(math.floor(y + FOOT + 0.5))
+    card:SetScale(Scale())
 end
 
 local function HideAll()
     for _, r in ipairs({ card.big, card.english, card.sub, card.shown, card.shownSub, card.shownNote, card.score, card.result }) do r:Hide() end
     for _, b in ipairs(card.opts) do b:Hide() end
     for _, b in ipairs({ card.hear, card.check, card.yes, card.no, card.next, card.done }) do b:Hide() end
+    card.pic:Set(nil)
     card.feedback:SetText("")
 end
 
@@ -356,6 +363,7 @@ Render = function()
     end
     if ex.sub then card.sub:SetText(ex.sub); card.sub:Show() end
     if ex.english and not ex.big then card.english:SetText(ex.english); card.english:Show() end
+    card.pic:Set(ex.pic)
     if ex.hear or ex.say then
         card.hear:SetLabel("Hear it")
         card.hear:Show()

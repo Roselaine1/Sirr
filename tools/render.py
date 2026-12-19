@@ -33,13 +33,25 @@ def toc_files(folder, toc):
     return [l.strip() for l in text.splitlines() if l.strip().endswith(".lua") and not l.startswith("#")]
 
 
-_fonts, _cmaps = {}, {}
+_fonts, _cmaps, _images = {}, {}, {}
 def font(path, px):
     """A font file at a whole number of pixels."""
     px = max(1, int(round(px)))
     if (path, px) not in _fonts:
         _fonts[(path, px)] = ImageFont.truetype(path, px, layout_engine=ImageFont.Layout.BASIC)
     return _fonts[(path, px)]
+
+
+def image(path, w, h):
+    """A picture file at a size (RGB), or None when it can't be read."""
+    key = (path, w, h)
+    if key not in _images:
+        try:
+            with Image.open(path) as im:
+                _images[key] = im.convert("RGB").resize((w, h), Image.LANCZOS)
+        except Exception:
+            _images[key] = None
+    return _images[key]
 
 
 def cmap(path):
@@ -82,6 +94,15 @@ class Game:
                 load(open(os.path.join(module, f), encoding="utf-8").read(), f)(name, self.mod)
         # texts measure themselves with the real font (the pop quiz sizes its rows from them)
         G.MOCK.measure = lambda path, size, text: font(self.font_file(path), size).getlength(s(text))
+
+    def texture_file(self, path):
+        """The image file a texture path names (no extension in the game: .tga, .png or .blp),
+        or None when it isn't on disk."""
+        base = self.font_file(path)
+        if not base: return None
+        for ext in ("", ".tga", ".png", ".blp"):
+            if os.path.isfile(base + ext): return base + ext
+        return None
 
     def screen(self, w, h):
         self.G.UIParent["__w"], self.G.UIParent["__h"] = w, h
@@ -275,6 +296,16 @@ def draw(lay, o, d, clip=None):
                        fill=col + (int(255 * a),), width=max(1, int(8 * sc)))
                 continue
             if x1 - x0 < 0.5 or y1 - y0 < 0.5: continue
+            if reg["picture"] and reg["edges"]:
+                # a card's picture (UI.lua U.Picture): its file when it's there, else a grey box
+                f = lay.game.texture_file(reg["__texture"])
+                pw, ph = max(1, int(round(x1 - x0))), max(1, int(round(y1 - y0)))
+                im = f and getattr(lay, "img", None) is not None and image(f, pw, ph)
+                if im:
+                    lay.img.paste(im, (int(round(x0)), int(round(y0))))
+                else:
+                    d.rectangle([x0, y0, x1, y1], fill=(150, 150, 150, 255))
+                continue
             d.rectangle([x0, y0, x1, y1], fill=col + (int(255 * a),))
         elif reg["__kind"] == "FontString":
             if not s(reg["__text"]): continue
@@ -294,6 +325,7 @@ def picture(game, frame, scale=1.0):
     lay = Layout(game, frame, scale)
     r = lay.rect(frame)
     img = Image.new("RGB", (max(1, int(r[2])), max(1, int(r[3]))), (0, 0, 0))
+    lay.img = img
     d = ImageDraw.Draw(img, "RGBA")
     draw(lay, frame, d)
     return img

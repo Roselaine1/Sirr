@@ -172,7 +172,9 @@ local hola = XX.items["W:hola"]
 local keptM = hola.m
 hola.m = string.rep("a very long meaning ", 30)
 local longEx = ns.Practice.Make(hola, "mean")
-ns.Practice.Start(SirrBook, { longEx, ns.Practice.Make(XX.items["W:adios"], "mean") }, { onDone = function() end, noRetry = true })
+-- (the next card a say card: a meaning question would offer the long meaning as a wrong answer,
+-- and the card would rightly grow for it too)
+ns.Practice.Start(SirrBook, { longEx, ns.Practice.Make(XX.items["W:adios"], "say") }, { onDone = function() end, noRetry = true })
 for i, o in ipairs(longEx.opts) do if not o.right then ns.Practice.Choose(i) break end end
 local pcard = ns.Practice.Frame()
 ok(pcard:GetHeight() > 540 and pcard:GetHeight() * pcard:GetScale() <= 552.5,
@@ -969,6 +971,109 @@ do
     end
     ok(not bad and ns.Picture(b1) == nil, "no_pictures_module: no picture anywhere, every kind that applies is built")
     ns.SetLang("xx")
+end
+
+-- === pictures on the cards: the book's card and the pop quiz's ================================
+do
+    ns.SetLang("xx")
+    local def = ns.Lang()
+    local P = ns.Practice
+    local U = ns.UI
+    local ROOM = 552
+    local function Y(r) if not r then return 0, {} end local p = { r:GetPoint(1) }; return -(tonumber(p[#p]) or 0), p end
+    local function Start(ex) P.Start(SirrBook, { ex }, { onDone = function() end, noRetry = true }) end
+    local word, plain = def.items["W:hola"], def.items["W:adios"]
+    ok(M.FileExists(def.pictures.cup .. ".tga") and M.FileExists(def.pictures.cafe .. ".tga"), "card_picture_shown: the test pictures are on disk (tests/pic_word.tga, tests/pic_scene.tga)")
+    local ex = P.Make(word, "say")
+    Start(ex)
+    local ui = P.Frame()
+    local pic = ui.pic or CreateFrame("Frame")   -- (a stand-in before there is one: the checks fail, not crash)
+    ok(pic and pic:IsShown() and pic.__texture == def.pictures.cup and pic:GetWidth() == 180 and pic:GetHeight() == 180,
+        "card_picture_shown: a say card with a picture shows it, 180 x 180 (" .. tostring(pic and pic.__texture) .. ")")
+    local py, pp = Y(pic)
+    ok(pp[1] == "TOP" and pp[3] == "TOP" and (pp[4] or 0) == 0, "card_picture_shown: the picture is centred")
+    local edges, inked = pic and pic.edges or {}, true
+    for _, e in ipairs(edges) do
+        local c = e.__color
+        if not (e:IsShown() and c and c[1] == U.INK[1] and c[2] == U.INK[2] and c[3] == U.INK[3] and c[4] == 0.25) then inked = false end
+    end
+    ok(#edges == 4 and inked, "card_picture_shown: the picture is framed with an ink border")
+    ok(py > 38 and Y(ui.english) >= py + 180 and Y(ui.reveal) >= py + 180, "card_picture_shown: under the ask, above the rest")
+    P.Reveal()
+    ok(pic:IsShown() and Y(ui.shown) >= py + 180, "card_picture_shown: after Check the picture stays, the answer below it")
+    P.Hide()
+    Start(P.Make(plain, "say"))
+    local hidden = not pic:IsShown()
+    for _, e in ipairs(edges) do if e:IsShown() then hidden = false end end
+    ok(hidden and ui:GetHeight() == 540 and ui:GetScale() == 1, "card_picture_shown: a card without a picture hides it and its frame, at its own size")
+    P.Hide()
+
+    -- the longest task, a note, a wrong answer: the card grows, then scales to stay on the page
+    local phrase = def.items["W:gracias"]
+    local keptTask, keptNote = phrase.task, phrase.note
+    phrase.task = string.rep("You're at the busy counter of the cafe by the harbour, and the waiter is looking at you. ", 3)
+    phrase.note = "A note that runs on for a while, as some of the course's notes do."
+    local tx = P.Make(phrase, "say")
+    Start(tx)
+    ok(tx.pic == def.pictures.cafe and pic:IsShown(), "card_fits_with_picture: a phrase's say card shows its scene")
+    P.Reveal(); P.Grade(false)
+    local h, sc = ui:GetHeight(), ui:GetScale()
+    ok(h >= ui.flowEnd + 80 - 0.5 and h * sc <= ROOM + 0.5,
+        ("card_fits_with_picture: a long task with its picture grows the card and it stays on the page (%d high at %.2f)"):format(h, sc))
+    phrase.task, phrase.note = keptTask, keptNote
+    Start(P.Make(plain, "mean"))
+    ok(ui:GetHeight() == 540 and ui:GetScale() == 1, "card_fits_with_picture: the next card is its own size again")
+    P.Hide()
+    -- four one-per-row choices under a picture
+    local kept = {}
+    for i, it in ipairs(def.words) do
+        kept[i] = { it.s, it.a }
+        it.s = "hola hola buenos dias a todos y a todas en la sala del gremio " .. i
+        it.a = it.s
+    end
+    local rx = P.Make(word, "rev")
+    Start(rx)
+    local wide = true
+    for _, b in ipairs(ui.opts) do if b:IsShown() and b:GetWidth() ~= 700 then wide = false end end
+    local last = 0
+    for _, b in ipairs(ui.opts) do if b:IsShown() then last = math.max(last, Y(b) + b:GetHeight()) end end
+    local firstOpt = math.huge
+    for _, b in ipairs(ui.opts) do if b:IsShown() then firstOpt = math.min(firstOpt, (Y(b))) end end
+    ok(rx.pic and pic:IsShown() and wide and firstOpt >= Y(pic) + 180, "card_fits_with_picture: a rev card with a picture and four one-per-row choices")
+    for i, o in ipairs(rx.opts) do if not o.right then P.Choose(i) break end end
+    h, sc = ui:GetHeight(), ui:GetScale()
+    ok(last <= h and h * sc <= ROOM + 0.5,
+        ("card_fits_with_picture: the choices stay on the card and the card on the page (%d high at %.2f)"):format(h, sc))
+    P.Hide()
+    for i, it in ipairs(def.words) do it.s, it.a = kept[i][1], kept[i][2] end
+
+    -- the pop quiz: a 96 x 96 picture, and the card is as tall as what it shows
+    local Q = ns.Quiz
+    local keepSrs = ns.P("xx").srs
+    local function QuizOf(id, kind)
+        ns.P("xx").srs = { [id] = { b = 1, d = 1 } }
+        for _ = 1, 400 do
+            if SirrPopQuiz then SirrPopQuiz:Hide() end
+            Q.Show("xx")
+            local c = Q.Current()
+            if c and c.it.id == id and c.kind == kind then return c end
+        end
+    end
+    local qx = QuizOf("W:hola", "say")
+    local card = Q.Frame()
+    local qpic = card and card.pic or CreateFrame("Frame")
+    ok(qx and qpic and qpic:IsShown() and qpic.__texture == def.pictures.cup and qpic:GetWidth() == 96 and qpic:GetHeight() == 96,
+        "popquiz_picture: a say card with a picture shows it at 96 x 96")
+    local qy, qp = Y(qpic)
+    ok(qp[1] == "TOP" and (qp[4] or 0) == 0 and Y(card.english) >= qy + 96 and qpic.edges and #qpic.edges == 4,
+        "popquiz_picture: centred and framed, the meaning under it")
+    local withH = card:GetHeight()
+    QuizOf("W:adios", "say")
+    local withoutH = card:GetHeight()
+    ok(not qpic:IsShown() and withH - withoutH >= 96 and withH - withoutH <= 110,
+        ("popquiz_picture: without a picture it's hidden and the card is shorter by its row (%d vs %d)"):format(withH, withoutH))
+    SirrPopQuiz:Hide()
+    ns.P("xx").srs = keepSrs
 end
 
 -- === no_language: the core alone ==============================================================

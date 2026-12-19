@@ -38,6 +38,13 @@ for kind, iid in [("say", "W:hola"), ("shadow", "W:adios"), ("reply", "W:Si, gra
     if kind == "say":
         P.Reveal(); shot("speak_say_checked")
     P.Hide()
+# pictures on the cards: a phrase's scene with its task (say), a word picture (rev)
+for name, kind, iid in [("picture_say_task", "say", "W:gracias"), ("picture_rev", "rev", "W:hola")]:
+    P.Start(G.SirrBook, lua.table_from([P.Make(XX["items"][iid], kind)]), lua.eval("{ onDone = function() end }"))
+    shot(name)
+    if kind == "say":
+        P.Reveal(); shot(name + "_checked")
+    P.Hide()
 B.Show("lesson", "x1")
 G.MOCK.Button(G.SirrBook, "Start the test").Click(G.MOCK.Button(G.SirrBook, "Start the test"))
 for i in range(12):
@@ -136,6 +143,17 @@ for i in range(3):
     if not Q.Current().answered: quiz_answer(True)
     Q.Frame().next.Click(Q.Frame().next)
 quiz_shot("quiz_end")
+# pop quizzes with a picture: the phrase's scene with its task (say), a word picture (rev)
+for name, kind, iid in [("quiz_picture_say_task", "say", "W:gracias"), ("quiz_picture_rev", "rev", "W:hola")]:
+    lua.eval("function(id) Sirr.P('xx').srs = { [id] = { b = 1, d = 1 } } end")(iid)
+    for i in range(200):
+        Q.Show("xx")
+        ex = Q.Current()
+        if s(ex.kind) == kind and s(ex.it.id) == iid: break
+    quiz_shot(name)
+    if ex.reveal:
+        G.MOCK.Button(G.SirrPopQuiz, "Check").Click(G.MOCK.Button(G.SirrPopQuiz, "Check"))
+        quiz_shot(name + "_checked")
 # long texts: a long meaning and a long phrase
 for it in ns.LANG["xx"]["words"].values():
     it.m = "Hello there, and good morning to you and to everyone in the whole guild hall tonight"
