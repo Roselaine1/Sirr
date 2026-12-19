@@ -52,6 +52,9 @@ REPLY = {"s": "No soy de aqui, pero estoy aprendiendo a hablar bien.",
 TASK = ("You're at the counter of a busy cafe by the harbour, the waiter is looking your way and the "
         "people behind you are getting restless. Ask for a coffee with milk, politely, and say that "
         "you'd like to sit outside.")
+# and its meaning, shown under the answer once the task card is checked
+TASK_M = ("Could I have a coffee with milk, please? And if it's no trouble, I'd like to sit outside "
+          "on the terrace where it's sunny.")
 LONG_OPT = "hola hola buenos dias a todos y a todas en la sala del gremio"
 
 LUA_HELPERS = r"""
@@ -607,18 +610,19 @@ def picture_stress(ck, game, H):
     lua, ns, G = game.lua, game.ns, game.G
     ns.SetLang("xx")
     voices(game, True)
-    lua.eval("""function(task, long)
+    lua.eval("""function(task, long, meaning)
         local def = Sirr.Lang()
         def.items["W:gracias"].task = task
+        def.items["W:gracias"].m = meaning
         for i, it in ipairs(def.words) do
             if it.id ~= "W:gracias" then it.s = long .. " " .. i; it.a = it.s end
         end
-    end""")(TASK, LONG_OPT)
+    end""")(TASK, LONG_OPT, TASK_M)
     B, P, Q = ns.Book, ns.Practice, ns.Quiz
     XX = ns.LANG["xx"]
     B.Show("review")
     page = B.PageFrame("review")
-    for iid, kind, label in [("W:gracias", "say", "a three-line task"), ("W:hola", "rev", "long one-per-row choices")]:
+    for iid, kind, label in [("W:gracias", "say", "a three-line task, a long meaning"), ("W:hola", "rev", "long one-per-row choices")]:
         ex = P.Make(XX["items"][iid], kind)
         if not ex.pic: sys.exit("picture stress: %s has no picture on its %s card" % (iid, kind))
         name = "xx exercise %s with a picture (%s)" % (kind, label)
@@ -630,7 +634,7 @@ def picture_stress(ck, game, H):
         H.Answer(False); ck.snap(name + ", answered wrong")
         P.Hide()
     G.SirrBook.Hide(G.SirrBook)
-    for iid, kind, label in [("W:gracias", "say", "a three-line task"), ("W:hola", "rev", "long choices")]:
+    for iid, kind, label in [("W:gracias", "say", "a three-line task, a long meaning"), ("W:hola", "rev", "long choices")]:
         lua.eval("function(id) local p = Sirr.P(); p.srs = { [id] = { b = 1, d = 1 } } end")(iid)
         for _ in range(200):
             Q.Show("xx")

@@ -116,9 +116,23 @@ P.KINDS = KINDS
 -- The kinds whose card may show a picture: the English meaning is already the question there.
 P.PIC_KINDS = { say = true, rev = true, buildW = true }
 
+P.SAY_CHECK = "Say it out loud, then check."
+
+-- The line under a checked "say it" answer: how it's said (and its written twin); on a task card
+-- also the meaning, which the card kept back until now. (The pop quiz leaves the twin out: noTwin.)
+function P.ShownSub(ex, noTwin)
+    local it = ex.it
+    local line = it.f and not noTwin and (it.t .. "     " .. ns.Lang().text.twin .. " " .. it.f) or (it.t or "")
+    if ex.task and it.m then line = line .. "  ·  " .. it.m end
+    return line
+end
+
 KINDS.say = function(it, ex, def)
     if it.task then
-        ex.ask = it.task .. " Say it out loud, then check."
+        -- the task is the question (the pop quiz shows it in its own row: ex.task); the meaning
+        -- would give the answer away, so it shows only after Check, with the answer
+        ex.task = it.task
+        ex.ask = it.task .. " " .. P.SAY_CHECK
     else
         ex.ask = ("Say it in %s, out loud. Then check."):format(it.speak and def.text.spoken or def.name)
         ex.english = it.m
@@ -496,7 +510,7 @@ function P.Reveal()
     local it = ex.it
     ui.reveal:Hide()
     ui.shown:SetText(it.s); ui.shown:Show()
-    ui.shownSub:SetText(it.f and (it.t .. "     " .. ns.Lang().text.twin .. " " .. it.f) or it.t); ui.shownSub:Show()
+    ui.shownSub:SetText(P.ShownSub(ex)); ui.shownSub:Show()
     if it.note then ui.shownNote:SetText(it.note); ui.shownNote:Show() end
     ex.say = ns.Voice(it)
     ui.hear:SetLabel("Play again")

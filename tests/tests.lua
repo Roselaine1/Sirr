@@ -1017,8 +1017,21 @@ do
     ok(hidden and ui:GetHeight() == 540 and ui:GetScale() == 1, "card_picture_shown: a card without a picture hides it and its frame, at its own size")
     P.Hide()
 
-    -- the longest task, a note, a wrong answer: the card grows, then scales to stay on the page
+    -- a task say card: the meaning isn't shown while you think, and is shown after Check
     local phrase = def.items["W:gracias"]
+    Start(P.Make(phrase, "say"))
+    local before = not ui.english:IsShown() and not ui.shownSub:IsShown()
+    P.Reveal()
+    local after = ui.shownSub:IsShown() and (ui.shownSub:GetText() or ""):find(phrase.m, 1, true) ~= nil
+        and (ui.shownSub:GetText() or ""):find(phrase.t, 1, true) ~= nil
+    ok(before and after, "task_meaning_after_check: a task say card reveals the meaning after Check (book: " .. tostring(ui.shownSub:GetText()) .. ")")
+    P.Hide()
+    Start(P.Make(word, "say")); P.Reveal()
+    ok(ui.english:GetText() == word.m and not (ui.shownSub:GetText() or ""):find(word.m, 1, true),
+        "task_meaning_after_check: a card without a task shows its meaning once, as the question (book)")
+    P.Hide()
+
+    -- the longest task, a note, a wrong answer: the card grows, then scales to stay on the page
     local keptTask, keptNote = phrase.task, phrase.note
     phrase.task = string.rep("You're at the busy counter of the cafe by the harbour, and the waiter is looking at you. ", 3)
     phrase.note = "A note that runs on for a while, as some of the course's notes do."
@@ -1077,6 +1090,23 @@ do
     ok(qp[1] == "TOP" and (qp[4] or 0) == 0 and Y(card.english) >= qy + 96 and qpic.edges and #qpic.edges == 4,
         "popquiz_picture: centred and framed, the meaning under it")
     local withH = card:GetHeight()
+
+    -- a task say card in the pop quiz: the task is the question, in the english row; the faded
+    -- line only counts; after Check the meaning shows with the answer
+    local thanks = def.items["W:gracias"]
+    local tq = QuizOf("W:gracias", "say")
+    local askT = card.ask:GetText() or ""
+    ok(tq and card.english:IsShown() and card.english:GetText() == thanks.task
+        and askT:match("^%d+ of %d+ · Say it out loud, then check%.$") ~= nil,
+        ("popquiz_task_row: the task in the 17 pt row, the faded line \"n of 3 · Say it out loud, then check.\" (%q / %q)")
+        :format(askT, tostring(card.english:GetText())))
+    ok(card.english:IsShown() and Y(card.english) >= Y(card.pic) + 96, "popquiz_task_row: the task sits under the picture")
+    M.Button(SirrPopQuiz, "Check"):Click()
+    ok(card.shownSub:IsShown() and (card.shownSub:GetText() or ""):find(thanks.m, 1, true) ~= nil,
+        "task_meaning_after_check: a task say card reveals the meaning after Check (pop quiz: " .. tostring(card.shownSub:GetText()) .. ")")
+    QuizOf("W:hola", "say")
+    ok(card.english:GetText() == word.m and (card.ask:GetText() or ""):find("out loud", 1, true),
+        "popquiz_task_row: a say card without a task is as before")
     QuizOf("W:adios", "say")
     local withoutH = card:GetHeight()
     ok(not qpic:IsShown() and withH - withoutH >= 96 and withH - withoutH <= 110,

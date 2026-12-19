@@ -365,7 +365,8 @@ Render = function()
     Frame()
     local ex = run.ex
     card.prog:SetWidth(math.max(1, INNER * (run.at - 1) / #run.list))
-    card.ask:SetText(("%d of %d · %s"):format(run.at, #run.list, ex.ask or ""))
+    -- (a task card's task is its only question: it goes in the english row, this line just counts)
+    card.ask:SetText(("%d of %d · %s"):format(run.at, #run.list, ex.task and ns.Practice.SAY_CHECK or ex.ask or ""))
     for _, r in ipairs({ card.sub, card.shown, card.shownSub, card.feedback }) do U.Target(r) end
     if ex.big then
         -- a letter alone (no meaning) big on one line; words and phrases smaller, on up to two
@@ -373,7 +374,8 @@ Render = function()
         card.big:SetText(ex.big); card.big:Show()
     end
     if ex.sub then card.sub:SetText(ex.sub); card.sub:Show() end
-    if ex.english and not ex.big then card.english:SetText(ex.english); card.english:Show() end
+    local english = ex.task or ex.english
+    if english and not ex.big then card.english:SetText(english); card.english:Show() end
     card.pic:Set(ex.pic)
     if ex.hear or ex.say then
         card.hear:SetLabel("Hear it")
@@ -406,7 +408,7 @@ Reveal = function()
     local it = ex.it
     card.check:Hide()
     card.shown:SetText(it.s); card.shown:Show()
-    card.shownSub:SetText(it.t or ""); card.shownSub:Show()
+    card.shownSub:SetText(ns.Practice.ShownSub(ex, true)); card.shownSub:Show()
     if it.note then card.shownNote:SetText(it.note); card.shownNote:Show() end
     ex.say = ns.Voice(it)
     card.hear:SetLabel("Play again"); card.hear:Show()

@@ -31,7 +31,8 @@
 --                             a lesson's scene = key: the picture for the situation (shown on its
 --                             phrase cards); an item's pic = key: its own picture (a word's);
 --                             an item's task = "You're at the counter. Ask for a coffee.": what a
---                             phrase's say card asks in English instead of the plain meaning.
+--                             phrase's say card asks in English instead of the plain meaning
+--                             (the meaning then shows after Check, with the answer).
 --                             Pictures show only on say, rev and buildW cards (Practice.PIC_KINDS);
 --                             a missing texture file shows nothing, the card still works.
 -- An item may carry note = "A man says: cansado" (plain Latin text): small print under its meaning
