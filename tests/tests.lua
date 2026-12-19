@@ -651,7 +651,7 @@ do
     local fs = U.Text(UIParent, 20)
     fs:SetText("short")
     ok(U.Fit(fs, 300) and fs.size == 20, "a text that fits keeps its size")
-    fs:SetText(("x"):rep(40))                      -- 40 x 20 x 0.5 = 400 wide: fits at 14 in 300
+    fs:SetText(("x"):rep(36))                      -- 36 x 20 x 0.5 = 360 wide: fits at 14 in 300 (less 10%)
     U.Fit(fs, 300)
     ok(fs.size < 20 and fs.size >= 14 and U.Lines(fs, 300) == 1, "a little too long: it shrinks onto one line (" .. fs.size .. ")")
     fs:SetText(("word "):rep(30))

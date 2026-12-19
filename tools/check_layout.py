@@ -14,7 +14,9 @@ A problem is any of these, one line each (exit 1 when there is one, else 0):
   - a text's drawn extent (its lines at its font's real widths, wrapped at its width, 1.76x the
     size per line) reaches out of its own box or out of the nearest frame that draws a background
     or border (a card, a button, the page, the pop quiz): "spills right by 14px"
-  - two visible texts overlap by more than 1px: 'overlaps "<other text>"'
+  - two visible texts overlap by more than 1px: 'overlaps "<other text>"'; a text runs over a
+    bar, line, meter or picture, or over a button or card it isn't on (its own are fine). In a
+    scrolling list the whole list is checked, not just what's in view
   - a text is cut short with "..." (one line that doesn't fit, more lines than allowed, or more
     lines than its box's height holds): long text wraps or shrinks instead
   - a character the text's font doesn't have (it would show as a box)
@@ -135,16 +137,6 @@ class Checker:
             child, f = f, f["__parent"]
         return None, None
 
-    def clip(self, lay, o):
-        """The visible part of the scrolling list something is in, or None."""
-        f = o["__parent"]
-        while f is not None:
-            if f["__kind"] == "ScrollFrame" or f["__clips"]:
-                r = lay.rect(f)
-                return (r[0], r[1], r[0] + r[2], r[1] + r[3])
-            f = f["__parent"]
-        return None
-
     def walk(self, o, out):
         if not o["__shown"]: return
         out.append(o)
@@ -177,24 +169,106 @@ class Checker:
                     label = o["text"] and s(o["text"]["__text"])
                     name = ('the button "%s"' % short(label)) if label else "a card"
                     self.add(page, size, "%s reaches out of %s %s" % (name, what, worst[0]), worst[1])
-        # overlaps
+        self.overlaps(lay, page, size, objs, texts)
+
+    def container(self, lay, o):
+        """The scrolling list something is in: (its id, the part in view), or (None, None)."""
+        f = o["__parent"]
+        while f is not None:
+            if f["__kind"] == "ScrollFrame" or f["__clips"]:
+                r = lay.rect(f)
+                return f["__id"], (r[0], r[1], r[0] + r[2], r[1] + r[3])
+            f = f["__parent"]
+        return None, None
+
+    def drawn(self, lay, o):
+        """A texture's box, or None when it's a background or border (of its own frame), a
+        highlight, invisible or too thin to matter."""
+        if s(o["__layer"]) == "HIGHLIGHT": return None
+        owner = o["__parent"]
+        c = o["__color"]
+        alpha = (c[4] if c and c[4] is not None else 1) * (owner["__alpha"] if owner else 1)
+        if alpha < 0.05: return None
+        if o["__kind"] == "Line":
+            if not o["__start"]: return None
+            pr = lay.rect(owner); sc = pr[4]
+            xs = [pr[0] + o["__start"][1] * sc, pr[0] + o["__finish"][1] * sc]
+            ys = [pr[1] + pr[3] - o["__start"][2] * sc, pr[1] + pr[3] - o["__finish"][2] * sc]
+            return (min(xs) - 4 * sc, min(ys) - 4 * sc, max(xs) + 4 * sc, max(ys) + 4 * sc)
+        r = lay.rect(o)
+        if r[2] < 0.5 or r[3] < 0.5: return None
+        if owner is not None:
+            edges = owner["edges"]
+            if edges and o["__id"] in [e["__id"] for e in edges.values()]: return None
+            orr = lay.rect(owner)
+            if s(o["__layer"]) == "BACKGROUND" and abs(r[0] - orr[0]) < 1 and abs(r[1] - orr[1]) < 1 \
+                    and abs(r[2] - orr[2]) < 1 and abs(r[3] - orr[3]) < 1:
+                return None
+        return (r[0], r[1], r[0] + r[2], r[1] + r[3])
+
+    def overlaps(self, lay, page, size, objs, texts):
+        """Texts over each other, over a picture, line, bar or meter, or over a button or card
+        they don't belong to. Inside a scrolling list the whole list counts (what's scrolled out
+        of view is checked too); between a list and the rest of the page, only what's in view."""
+        def item(o, e):
+            cid, view = self.container(lay, o)
+            return (o, e, cid, view)
         ext = []
         for o in texts:
+            if o["underlay"]: continue      # a faint guide drawn under the ink on purpose (Trace)
             t, box, e, xs = lay.text_of(o)
-            clip = self.clip(lay, o)
-            if clip:      # (in a scrolling list: only the part in view is drawn)
-                e = (max(e[0], clip[0]), max(e[1], clip[1]), min(e[2], clip[2]), min(e[3], clip[3]))
-                if e[2] - e[0] <= TOL or e[3] - e[1] <= TOL: continue
-            ext.append((o, e))
+            ext.append(item(o, e))
+        pics, frames = [], []
+        root_id = lay.root_id
+        for o in objs:
+            if o["__kind"] in ("Texture", "Line"):
+                e = self.drawn(lay, o)
+                if e: pics.append(item(o, e))
+            elif o["__kind"] in ("Frame", "Button") and o["__id"] != root_id and self.framed(lay, o):
+                r = lay.rect(o)
+                frames.append(item(o, (r[0], r[1], r[0] + r[2], r[1] + r[3])))
+
+        def meet(a, b):
+            ea, eb = a[1], b[1]
+            if a[2] != b[2]:          # different lists (or one outside any): only what's in view
+                for it in (a, b):
+                    if it[3]:
+                        v = it[3]
+                        e = (max(it[1][0], v[0]), max(it[1][1], v[1]), min(it[1][2], v[2]), min(it[1][3], v[3]))
+                        if it is a: ea = e
+                        else: eb = e
+            dx = min(ea[2], eb[2]) - max(ea[0], eb[0])
+            dy = min(ea[3], eb[3]) - max(ea[1], eb[1])
+            return round(min(dx, dy)) if dx > TOL and dy > TOL else 0
+
+        def ancestors(o):
+            out, f = set(), o["__parent"]
+            while f is not None:
+                out.add(f["__id"]); f = f["__parent"]
+            return out
+        anc = {}
+        for a in ext: anc[a[0]["__id"]] = ancestors(a[0])
         for i in range(len(ext)):
-            a, ea = ext[i]
+            a = ext[i]
             for j in range(i + 1, len(ext)):
-                b, eb = ext[j]
-                dx = min(ea[2], eb[2]) - max(ea[0], eb[0])
-                dy = min(ea[3], eb[3]) - max(ea[1], eb[1])
-                if dx > TOL and dy > TOL:
-                    first, second = sorted([s(a["__text"]), s(b["__text"])])
-                    self.add(page, size, '"%s" overlaps "%s"' % (short(first), short(second)), round(min(dx, dy)))
+                px = meet(a, ext[j])
+                if px:
+                    first, second = sorted([s(a[0]["__text"]), s(ext[j][0]["__text"])])
+                    self.add(page, size, '"%s" overlaps "%s"' % (short(first), short(second)), px)
+            mine = anc[a[0]["__id"]]
+            for p in pics:
+                px = meet(a, p)
+                if px:
+                    self.add(page, size, '"%s" runs over a %s drawn on the page' % (short(s(a[0]["__text"])),
+                             "line" if p[0]["__kind"] == "Line" else "bar, line or picture"), px)
+            for f in frames:
+                if f[0]["__id"] in mine: continue
+                # (a frame inside the text's own frame, like a chip on a row, still counts)
+                px = meet(a, f)
+                if px:
+                    label = f[0]["text"] and s(f[0]["text"]["__text"])
+                    self.add(page, size, '"%s" runs over %s' % (short(s(a[0]["__text"])),
+                             ('the button "%s"' % short(label)) if label else "a card it isn't on"), px)
 
     @staticmethod
     def over(e, b):

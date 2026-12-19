@@ -68,9 +68,9 @@ end
 -- measured with its font (lines are 1.76 times the font size: Amiri's, and every Sirr font's).
 U.LINE = 1.76
 U.MIN_TEXT, U.MIN_TARGET = 14, 26
--- Texts are measured as if 6% narrower than they are: drawn small (a 720p screen, Window size at
+-- Texts are measured as if 10% narrower than they are: drawn small (a 720p screen, Window size at
 -- its least), each letter is rounded to whole pixels and a line comes out a little wider.
-U.SLACK = 0.94
+U.SLACK = 0.9
 
 local scratch      -- an invisible text for measuring
 local function Width(path, size, text)
@@ -292,12 +292,12 @@ local function Header()
     h:SetScript("OnDragStart", function() book:StartMoving() end)
     h:SetScript("OnDragStop", function() book:StopMovingOrSizing() end)
     book.title = U.Text(h, 34, U.GOLD)
-    book.title:SetPoint("TOPLEFT", 22, -14)
+    book.title:SetPoint("TOPLEFT", 22, -11)
     book.title:SetText("Sirr")
     book.mark = U.Text(h, 34, U.GOLD)        -- the language's own word for it (Arabic: سِرّ)
     book.mark:SetPoint("LEFT", book.title, "RIGHT", 14, 0)
     book.sub = U.Text(h, 14, { 0.85, 0.75, 0.62 })
-    book.sub:SetPoint("TOPLEFT", book.title, "BOTTOMLEFT", 2, -2)
+    book.sub:SetPoint("TOPLEFT", book.title, "BOTTOMLEFT", 2, 0)   -- (its line ends above the tabs)
     book.rank = U.Text(h, 16, { 0.97, 0.9, 0.78 }, "RIGHT")
     book.rank:SetPoint("TOPRIGHT", -60, -16)
     book.bar = U.Tex(h, "ARTWORK", 1, 1, 1, 0.12)
