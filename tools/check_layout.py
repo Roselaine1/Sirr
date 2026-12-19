@@ -37,6 +37,14 @@ TOL = 1.0
 LONG_M = "Hello there, and good morning to you and to everyone in the whole guild hall tonight"
 LONG_S = "hola hola buenos dias a todos y a todas en la sala del gremio esta noche"
 LONG_T = "Water, please, and a much longer title that has to fit on one row of the list"
+# a reply exercise with phrases of a real long sentence's length: each too long for half a row but
+# not shrunk (four full rows of choices), and a three-line answer after a wrong pick (Sirr: Spanish's
+# "No soy de México, pero estoy aprendiendo español." spilled out of the card this way)
+REPLY = {"s": "No soy de aqui, pero estoy aprendiendo a hablar bien.",
+         "t": "noh SOY deh ah-KEE, PEH-roh ehs-TOY ah-prehn-DYEHN-doh ah ah-BLAHR BYEHN",
+         "m": "I'm not from here, but I'm learning to speak it well.",
+         "ps": "Soy Ana. De donde eres tu?", "pt": "SOY AH-nah. deh DOHN-deh EH-rehs TOO",
+         "pm": "I'm Ana. Where are you from?"}
 
 LUA_HELPERS = r"""
 local H = {}
@@ -539,6 +547,31 @@ def stress(game):
     end""")(LONG_M, LONG_S, LONG_T)
 
 
+def reply_stress(ck, game, H):
+    """Fake A's reply exercise with sentence-long phrases (REPLY): asked, then answered wrong."""
+    lua, ns = game.lua, game.ns
+    ns.SetLang("xx")
+    lua.eval("""function(r)
+        local def = Sirr.Lang()
+        for _, it in ipairs(def.words) do
+            it.s, it.t, it.m = r.s .. " " .. it.id:sub(3, 4), r.t, r.m
+            if it.ps then it.ps, it.pt, it.pm = r.ps, r.pt, r.pm end
+        end
+    end""")(lua.table_from(REPLY))
+    voices(game, True)
+    B, P = ns.Book, ns.Practice
+    B.Show("review")
+    page = B.PageFrame("review")
+    for it in ns.Lang()["items"].values():
+        if not it.ps: continue
+        ex = P.Make(it, "reply")
+        if page.holder: page.holder.Hide(page.holder)
+        P.Start(page, lua.table_from([ex]), lua.eval("{ onDone = function() end, noRetry = true }"))
+        ck.snap("xx exercise reply (sentence-long phrases)")
+        H.Answer(False); ck.snap("xx exercise reply (sentence-long phrases), answered wrong")
+        P.Hide()
+
+
 def main(argv=None, module=None, extra=None, default_langs="xx,yy"):
     ap = argparse.ArgumentParser(description="Sirr's text-fit check")
     ap.add_argument("--langs", default=default_langs)
@@ -565,6 +598,12 @@ def main(argv=None, module=None, extra=None, default_langs="xx,yy"):
                 lang_pages(ck, game, H, lang, extra)
                 total += ck.report()
             pages += ck.pages
+    if module is None and "xx" in langs:
+        game = render.Game(fake=True)
+        H = game.lua.execute(LUA_HELPERS)
+        ck = Checker(game, sizes)
+        reply_stress(ck, game, H)
+        total += ck.report(); pages += ck.pages
     if module is None:
         # the core alone: "Install a language"
         game = render.Game(fake=False)

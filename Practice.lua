@@ -212,8 +212,10 @@ end
 local ui
 local run   -- { list, at, right, extra, onDone, onAnswer }
 
-local UW, UH = 760, 540     -- the exercise card
+local UW, UH = 760, 540     -- the exercise card (taller when a wrong answer's line needs it)
 local TW = 700              -- its texts' width
+local FW = UW - 30 - 230    -- the line after an answer, beside Continue
+local ROOM = 720 - 134 - 14 - 16 - 4   -- below the card's top on a book page (UI.lua: book 720, page from 134 to 14 from its edges)
 
 local function Build(parent)
     ui = CreateFrame("Frame", nil, parent)
@@ -258,7 +260,7 @@ local function Build(parent)
     ui.check = U.Button(ui, "Check", 160, 34, function() P.Check() end, "main")
     ui.check:SetPoint("LEFT", ui.undo, "RIGHT", 12, 0)
     ui.feedback = U.Text(ui, 20, U.INK)
-    ui.feedback:SetWidth(UW - 30 - 230)
+    ui.feedback:SetWidth(FW)
     ui.continue = U.Button(ui, "Continue", 170, 40, function() P.Next() end, "main", 18)
     ui.continue:SetPoint("BOTTOMRIGHT", -30, 24)
     -- the end
@@ -349,6 +351,7 @@ local function HideAll()
     for _, b in ipairs(ui.tiles) do b:Hide() end
     for _, b in ipairs({ ui.hear, ui.undo, ui.check, ui.continue, ui.done1, ui.done2, ui.reveal, ui.yes, ui.no }) do b:Hide() end
     ui.feedback:SetText("")
+    ui:SetHeight(UH); ui:SetScale(1)    -- (back to its own size after a long answer grew it)
 end
 
 local function ShowAnswerSoFar()
@@ -435,10 +438,16 @@ local function Finish(right)
         ui.feedback:SetTextColor(U.BAD[1], U.BAD[2], U.BAD[3])
     end
     -- (at the bottom, beside Continue; higher up only if it would reach what's above it)
-    local fh = U.Fit(ui.feedback, UW - 30 - 230)
-    if (ui.flowEnd or 0) + 4 + fh > UH - 10 then fh = U.Fit(ui.feedback, UW - 30 - 230, true) end
+    local fh = U.Fit(ui.feedback, FW)
+    local top = (ui.flowEnd or 0) + 4
+    if top + fh > UH - 10 then fh = U.Fit(ui.feedback, FW, true) end
+    -- still too long (a sentence-long reply under four rows of choices): the card grows to hold it,
+    -- and draws a little smaller if it would then leave the page. Never cut short.
+    local h = math.max(UH, math.ceil(top + fh + 10))
+    ui:SetHeight(h)
+    ui:SetScale(h > ROOM and ROOM / h or 1)
     ui.feedback:ClearAllPoints()
-    ui.feedback:SetPoint("TOPLEFT", 30, -math.max((ui.flowEnd or 0) + 4, UH - 30 - fh))
+    ui.feedback:SetPoint("TOPLEFT", 30, -math.max(top, h - 30 - fh))
     if not ex.self and ns.Voice(it) then ns.Speech.Say(ns.Voice(it)) end
     ns.Touch()
     ui.continue:Show()

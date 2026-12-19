@@ -166,6 +166,21 @@ ns.Practice.Start(SirrBook, { wrong }, { onDone = function() end })
 for i, o in ipairs(wrong.opts) do if not o.right then ns.Practice.Choose(i) break end end
 ok(Texts():find("Answer: hola", 1, true), "a wrong answer shows the core's answer line")
 ns.Practice.Hide()
+-- a long answer line: the card grows to hold it (never cut short) and stays on the page; the next
+-- card is its own size again
+local hola = XX.items["W:hola"]
+local keptM = hola.m
+hola.m = string.rep("a very long meaning ", 30)
+local longEx = ns.Practice.Make(hola, "mean")
+ns.Practice.Start(SirrBook, { longEx, ns.Practice.Make(XX.items["W:adios"], "mean") }, { onDone = function() end, noRetry = true })
+for i, o in ipairs(longEx.opts) do if not o.right then ns.Practice.Choose(i) break end end
+local pcard = ns.Practice.Frame()
+ok(pcard:GetHeight() > 540 and pcard:GetHeight() * pcard:GetScale() <= 552.5,
+    ("a long answer line grows the card, which stays on the page (%d high at %.2f)"):format(pcard:GetHeight(), pcard:GetScale()))
+ns.Practice.Next()
+ok(pcard:GetHeight() == 540 and pcard:GetScale() == 1, "the next card is its own size again")
+hola.m = keptM
+ns.Practice.Hide()
 -- === notes (small print) and the twin line's label ===========================================
 local function StartOne(ex) ns.Practice.Start(SirrBook, { ex }, { onDone = function() end }) end
 local function ShownSub() return Texts() end
@@ -196,6 +211,17 @@ ok(Sirr.RegisterLanguage(byDef) and ns.LANG.ib.text.introBy == "Ana's tip:", "a 
 ns.SetLang("ib"); ns.Book.Show("lesson", "x1")
 ok(Texts():find("Ana's tip:", 1, true) and not Texts():find("A note about this contract:", 1, true), "the lesson page uses the language's intro line")
 ns.SetLang("xx")
+-- who the contracts are from: nobody by default, the language's own line when it has one
+ns.Book.Show("contracts")
+ok(Texts():find("Contract %d of 3") and not Texts():find("Contract %d of 3  ·") and not Texts():find("Zahra", 1, true),
+    "the contracts page names no one by default")
+local fromDef = CopyDef(FAKE); fromDef.id = "fr"; fromDef.text = { from = "from Ana, your friend" }
+ok(Sirr.RegisterLanguage(fromDef) and ns.LANG.fr.text.from == "from Ana, your friend", "a language says who its contracts are from")
+ns.SetLang("fr"); ns.Book.Show("contracts")
+ok(Texts():find("Contract %d of 3  ·  from Ana, your friend"), "the contracts page uses the language's line")
+ns.SetLang("xx")
+local badFrom = CopyDef(FAKE); badFrom.id = "fs"; badFrom.text = { from = 5 }
+ok(not Sirr.RegisterLanguage(badFrom), "text.from must be text")
 local badBy = CopyDef(FAKE); badBy.id = "ic"; badBy.text = { introBy = 5 }
 ok(not Sirr.RegisterLanguage(badBy), "text.introBy must be text")
 local badNote = CopyDef(FAKE); badNote.id = "nn"; badNote.lessons[1].items[1].note = 5

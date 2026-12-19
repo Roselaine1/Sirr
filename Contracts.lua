@@ -1,5 +1,5 @@
--- Sirr — contracts: the course. Each lesson is a contract from Zahra, a fence who trades in
--- secrets and wants you able to read them. A contract teaches first (words with how they're read,
+-- Sirr — contracts: the course. Each lesson is a contract (from whoever the language says: its
+-- text.from, like Arabic's "from Zahra, the fence"). A contract teaches first (words with how they're read,
 -- phrases to say, or a short conversation; a language can add its own sections before them, like
 -- Arabic's letter cards), then tests you. Fulfil it and its words go into your review deck.
 
@@ -8,8 +8,6 @@ local U = ns.UI
 local B = ns.Book
 local C = {}
 ns.Contracts = C
-
-local FENCE = "Zahra"
 
 -- === THE COURSE MAP ==================================================================
 
@@ -41,7 +39,8 @@ local function MapPage(page)
     local rev = U.Button(hero, "", 240, 34, function() B.Show("review") end)
     rev:SetPoint("TOP", go, "BOTTOM", 0, -10)
     if nextL then
-        who:SetText(("Contract %d of %d  ·  from %s, the fence"):format(nextL.i, #def.lessons, FENCE))
+        local from = def.text.from
+        who:SetText(("Contract %d of %d"):format(nextL.i, #def.lessons) .. (from and "  ·  " .. from or ""))
         title:SetText(nextL.t)
         sub:SetText(nextL.sub)
         local own = def.glyph and def.glyph(nextL)

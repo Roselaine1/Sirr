@@ -8,13 +8,19 @@ settings. The languages are separate addons that plug into it:
 
 - **Sirr: Arabic** ([Sirr_Arabic](https://github.com/Roselaine1/Sirr_Arabic)): Egyptian Arabic to
   speak and the script and standard Arabic to read, the 28 letters and a tracing pad.
+- **Sirr: Spanish** ([Sirr_Spanish](https://github.com/Roselaine1/Sirr_Spanish)): Mexican Spanish
+  from zero, spoken and read, with a guild-chat track (slang and shorthand) for talking to a
+  Mexican guild.
+
+With more than one installed, the header's language switch changes language; each keeps its own
+progress, and pop quizzes can ask in one or take turns ("Both").
 
 Install Sirr and at least one language. With no language installed, the book says so.
 
 ## What it does
 
-- **Contracts** from Zahra, a fence who trades in secrets. Speaking and reading contracts
-  alternate, so you talk from day one.
+- **Contracts**, short lessons from a character of each language (in Arabic, Zahra, a fence who
+  trades in secrets). Speaking comes first, so you talk from day one.
 - **Built on how languages are learned fastest.** Whole phrases you can use straight away. Most
   practice is recall, not recognition: you see the English, **say it out loud**, then check and
   grade yourself. You **shadow** the voice, **role-play** conversations by picking your replies,
@@ -46,7 +52,7 @@ included, and **Window size** in Settings makes it bigger or smaller.
 
 1. In GitHub Desktop, clone this repository straight into
    `World of Warcraft\_forever_\Interface\AddOns\Sirr` (the repository *is* the addon folder).
-2. Clone each language the same way, next to it: `AddOns\Sirr_Arabic`.
+2. Clone each language the same way, next to it: `AddOns\Sirr_Arabic`, `AddOns\Sirr_Spanish`.
 3. Restart the game. New files need a full restart, not just `/reload`.
 
 Your old progress moves over by itself the first time you log in: it appears under Arabic and

@@ -19,12 +19,14 @@
 --   glyph(lesson or nil) -> shown text     the big picture on the contracts page (nil: all done)
 --   spell(it) -> text                      "Letter by letter" on a word card
 --   tabs = { { key, label, fill(page, ...), order } }   book pages shown while it's current
---   text = { mark, tagline, spoken, done, speakNote, voiceHelp, sample, twin, twinAsk, introBy }
+--   text = { mark, tagline, spoken, done, speakNote, voiceHelp, sample, twin, twinAsk, introBy, from }
 --                             lines for the book; twin is the label before a phrase's formal written
 --                             twin ("Written:", the core's default) and twinAsk the question that
 --                             asks for it (the twin kind is offered only for items with fa); introBy
 --                             is the line above a lesson page's intro (core: "A note about this
---                             contract:"; Arabic: Zahra's note)
+--                             contract:"; Arabic: Zahra's note); from is who the contracts come
+--                             from, after "Contract 3 of 16  ·  " on the contracts page (core:
+--                             nothing; Arabic: "from Zahra, the fence")
 -- An item may carry note = "A man says: cansado" (plain Latin text): small print under its meaning
 -- on phrase and word cards, after Check, and under a wrong answer.
 -- A font that won't load (a missing file) falls back to Sirr's own text font (UI.lua, U.Target).
@@ -108,7 +110,7 @@ ns.TWIN_ASK = "That's how people say it. Which is the formal, written way?"
 ns.INTRO_BY = "A note about this contract:"
 
 local HOOKS = { "feedback", "onAnswer", "sections", "key", "glyph", "spell" }
-local TEXTS = { "mark", "tagline", "spoken", "done", "speakNote", "voiceHelp", "sample", "twin", "twinAsk", "introBy" }
+local TEXTS = { "mark", "tagline", "spoken", "done", "speakNote", "voiceHelp", "sample", "twin", "twinAsk", "introBy", "from" }
 
 -- The optional parts: fonts, voices, hooks, kinds, tabs and texts.
 local function CheckExtras(def)
