@@ -70,7 +70,7 @@ local function MapPage(page)
     glyph:SetPoint("TOP", 0, -(top + math.max(12, (room - gh) / 2)))
     local plan = U.Text(hero, 14, U.FADED, "CENTER")
     plan:SetPoint("BOTTOM", 0, 14); plan:SetWidth(300)
-    plan:SetText("About 20 minutes a day: a quick round or your reviews first, then one new contract.")
+    plan:SetText("A quick round or your reviews first, then one new contract.")
 
     -- every contract, by unit, on the right (scrolls)
     local sc = U.Scroll(h)
